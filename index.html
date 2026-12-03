@@ -222,16 +222,17 @@ body.offline #addDebt,body.offline #addPay,body.offline [data-newp],body.offline
       <div></div>
       <div class="clkd" id="clkDate"></div>
     </div>
-    <div class="figs" id="homeFigs"></div>
     <div class="search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="hq" placeholder="Müşteri veya alacaklı ara" autocomplete="off"></div>
     <div class="list" id="hList" hidden></div>
-    <div class="sec"><h3>Son hareketler</h3><span id="recentNote"></span></div>
-    <div class="list" id="recent"></div>
     <figure class="ayet" id="ayet"><blockquote id="ayetT"></blockquote><figcaption id="ayetK"></figcaption></figure>
   </section>
 
   <section id="pgMus" class="page" hidden>
     <div class="ptitle"><div><h2>Müşteriler</h2><p id="musSum"></p></div><button class="btn sm dark" type="button" data-newp="musteri">+ Ekle</button></div>
+    <div class="figs" id="homeFigs"></div>
+    <div class="sec"><h3>Son hareketler</h3><span id="recentNote"></span></div>
+    <div class="list" id="recent"></div>
+    <div class="sec"><h3>Tüm müşteriler</h3></div>
     <div class="search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="qMus" placeholder="Müşteri ara" autocomplete="off"></div>
     <div class="chips" data-sort="musteri"></div>
     <div class="list" id="listMus"></div>
@@ -502,6 +503,7 @@ body.offline #addDebt,body.offline #addPay,body.offline [data-newp],body.offline
     $('detailView').hidden=!det;
     document.querySelectorAll('#nav .tb').forEach(function(x){if(x.dataset.pg===view.page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});
     if(det){renderDetail(sel,b,L);return}
+    renderSummary();
     if(view.page==='home')renderHome(b,L);
     else if(view.page==='musteri')renderList('musteri','listMus',b,L);
     else if(view.page==='borc')renderList('borc','listBorc',b,L);
@@ -536,7 +538,6 @@ body.offline #addDebt,body.offline #addPay,body.offline [data-newp],body.offline
     };
   }
   function renderHome(b,L){
-    $('homeFigs').innerHTML=figsHtml(totalsCache);
     var q=view.q.home.trim(),el=$('hList');
     if(!q){el.hidden=true;el.innerHTML=''}
     else{
@@ -544,6 +545,10 @@ body.offline #addDebt,body.offline #addPay,body.offline [data-newp],body.offline
       el.hidden=false;
       el.innerHTML=rows.length?rowsHtml(rows,b,L,true):'<div class="empty">“'+esc(q)+'” bulunamadı.</div>';
     }
+  }
+  /* Müşteriler sekmesinin üstü: Alacağım / Borcum / Net durum ve son hareketler */
+  function renderSummary(){
+    $('homeFigs').innerHTML=figsHtml(totalsCache);
     var pm={};people.forEach(function(p){pm[p.id]=p});
     var rec=entries.slice().sort(function(x,y){return (y.ts||0)-(x.ts||0)}).filter(function(e){return pm[e.personId]}).slice(0,6);
     $('recentNote').textContent=rec.length?'':'';
