@@ -1,0 +1,758 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset=utf8><title>Sekreter</title><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: tek sütun defter; üstte özet, altında liste ya da seçilen kişinin hareketleri */
+:root{
+  --bg:#f2f5f7; --surface:#ffffff; --fg:#16202a; --muted:#5b6a78; --line:#dce3e9;
+  --accent:#0e6b5b; --accent-fg:#ffffff; --accent-soft:#e1f1ee;
+  --good:#11704a; --bad:#b32b2b; --bad-soft:#fbe9e9;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-head:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1418; --surface:#162027; --fg:#e5ebf0; --muted:#8f9eab; --line:#263540;
+  --accent:#4cc2ab; --accent-fg:#06201a; --accent-soft:#17302c;
+  --good:#5fd39a; --bad:#f08a8a; --bad-soft:#3a2224; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1418; --surface:#162027; --fg:#e5ebf0; --muted:#8f9eab; --line:#263540;
+  --accent:#4cc2ab; --accent-fg:#06201a; --accent-soft:#17302c;
+  --good:#5fd39a; --bad:#f08a8a; --bad-soft:#3a2224; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--font-head);margin:0;text-wrap:balance}
+h1{font-size:24px}
+h2{font-size:20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sync{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--muted);display:inline-block}
+.sync.ok i{background:var(--good)} .sync.work i{background:var(--accent)} .sync.err i{background:var(--bad)}
+.summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.stat small{display:block;color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+.stat b{font-family:var(--font-head);font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:520px){.summary{grid-template-columns:1fr 1fr}.summary .stat:last-child{grid-column:1/-1}}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font:600 15px var(--font-body);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+input,select,button{font:inherit}
+input[type=text],input[type=date],input[type=tel],input[type=search],select{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0;width:100%}
+input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.bar input{flex:1 1 200px}
+.btn{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn:hover{filter:brightness(.97)}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-top:1px solid var(--line);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;cursor:pointer}
+.row:first-child{border-top:0}
+.row:hover{background:var(--accent-soft)}
+.row .nm{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.row .sub{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.amt.pos{color:var(--bad)} .amt.neg{color:var(--good)} .amt.zero{color:var(--muted)}
+.mus .amt.pos{color:var(--fg)}
+.empty{padding:28px 16px;color:var(--muted);text-align:center}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.head p{margin:2px 0 0;color:var(--muted)}
+.big{font-family:var(--font-head);font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 8px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;border-top:0}
+td.r,th.r{text-align:right}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:8px;max-width:90vw;z-index:20}
+.toast[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+.vc{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.vc .rowv{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vc input[type=text]{flex:1 1 220px;width:auto}
+.mic{width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:20px;cursor:pointer;flex:none}
+.mic.on{background:var(--bad);color:#fff}
+@media (prefers-reduced-motion:no-preference){.mic.on{animation:pl 1.2s infinite}@keyframes pl{50%{opacity:.6}}}
+.vmsg{font-size:14px;color:var(--muted);min-height:1.2em}
+.vmsg.ok{color:var(--good)} .vmsg.err{color:var(--bad)}
+.vpend{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.vpend[hidden]{display:none}
+.vq{font-size:17px;font-weight:600;color:var(--fg)}
+.big2{padding:14px 28px;font-size:17px}
+.tapstart{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--accent);color:var(--accent-fg);border:0;border-radius:999px;padding:14px 22px;font:600 16px var(--font-body);box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;max-width:92vw}
+.tapstart[hidden]{display:none}
+.vhelp{font-size:12.5px;color:var(--muted);margin:0}
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <h1>Sekreter</h1>
+    <div class="sync" id="sync"><i></i><span>Bağlanıyor…</span></div>
+  </div>
+
+  <div class="vc" id="voice">
+    <div class="rowv">
+      <button class="mic" id="micBtn" type="button" title="Sesli komut" aria-label="Sesli komut">🎤</button>
+      <input type="text" id="vText" placeholder="&quot;Hey Sekreter&quot; deyin ya da buraya yazın" autocomplete="off" enterkeyhint="go">
+    </div>
+    <div class="vmsg" id="vMsg"></div>
+    <div class="vpend" id="vPend" hidden>
+      <div class="vq" id="vQ"></div>
+      <div class="grid">
+        <label>Kişi<select id="vPerson"></select></label>
+        <label>Tutar (₺)<input type="text" id="vAmt" inputmode="decimal"></label>
+        <label>İşlem<select id="vKind"><option value="">— seçin —</option><option value="borc"></option><option value="odeme"></option></select></label>
+      </div>
+      <div class="actions">
+        <button class="btn primary big2" id="vOk" type="button">Onayla</button>
+        <button class="btn" id="vCancel" type="button">Vazgeç</button>
+      </div>
+    </div>
+    <p class="vhelp">Sekreter açılınca dinler ama <b>"Hey Sekreter"</b> demeden hiçbir şey yapmaz. Örn: <b>"Hey Sekreter, Kamber Usta'ya 5000 veresiye ekle"</b>. Size sesli sorar; <b>"onaylıyorum"</b> deyince kaydeder, <b>"vazgeç"</b> derseniz iptal eder. "Hey Sekreter, dükkandan ayrılıyorum" derseniz çıkış hatırlatmalarını okur. 🎤 düğmesi dinlemeyi kapatır/açar.</p>
+  </div>
+
+  <div id="listView" class="wrap" style="gap:16px">
+    <div class="summary" id="summary"></div>
+    <div class="actions"><button class="btn sm" id="copyAll" type="button">Excel için tümünü kopyala</button><button class="btn sm" id="copyJson" type="button">Yedeği kopyala</button><span id="copyMsg" style="color:var(--muted);font-size:13px;align-self:center"></span></div>
+    <div class="actions" id="bkRow"><button class="btn sm" id="bkDown" type="button">Yedek indir</button><button class="btn sm" id="bkUpBtn" type="button">Yedek yükle</button><input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden></div>
+    <div id="bkPaste" hidden style="margin-top:8px"><textarea id="bkText" placeholder="Kopyaladığınız yedeği buraya yapıştırın" style="width:100%;min-height:90px;font:13px monospace;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+    <div class="actions"><button class="btn sm" id="bkLoad" type="button">Yapıştırılanı yükle</button><button class="btn sm" id="bkPick" type="button">Dosyadan seç</button></div></div>
+    <textarea id="copyBox" hidden readonly style="width:100%;min-height:140px;font:13px monospace;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tabMus" data-tab="musteri" aria-selected="true">Müşteriler</button>
+      <button class="tab" role="tab" id="tabBorc" data-tab="borc" aria-selected="false">Borçlarım</button>
+    </div>
+    <div class="bar">
+      <input type="search" id="q" placeholder="İsim ara">
+      <button class="btn primary" id="newPerson">+ Yeni kişi</button>
+    </div>
+    <form class="card" id="personForm" hidden>
+      <div class="grid">
+        <label>İsim<input type="text" id="pName" required autocomplete="off"></label>
+        <label>Telefon (isteğe bağlı)<input type="tel" id="pPhone" autocomplete="off"></label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="submit">Kaydet</button>
+        <button class="btn" type="button" id="pCancel">Vazgeç</button>
+      </div>
+    </form>
+    <div class="list" id="list"></div>
+  </div>
+
+  <div id="detailView" class="wrap" style="gap:16px" hidden>
+    <div><button class="btn sm" id="back">← Listeye dön</button></div>
+    <div class="card">
+      <div class="head">
+        <div><h2 id="dName"></h2><p id="dSub"></p></div>
+        <div style="text-align:right"><div class="big" id="dBal"></div><div id="dBalLbl" style="color:var(--muted);font-size:13px"></div></div>
+      </div>
+    </div>
+    <form class="card" id="entryForm">
+      <div class="grid">
+        <label>Tutar (₺)<input type="text" id="eAmt" inputmode="decimal" placeholder="0,00" autocomplete="off" required></label>
+        <label>Tarih<input type="date" id="eDate" required></label>
+        <label>Not (isteğe bağlı)<input type="text" id="eNote" autocomplete="off"></label>
+        <label id="kindWrap" hidden>İşlem türü<select id="eKind"><option value="borc"></option><option value="odeme"></option></select></label>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="button" id="addDebt"></button>
+        <button class="btn" type="button" id="addPay"></button>
+        <button class="btn" type="button" id="cancelEdit" hidden>Vazgeç</button>
+      </div>
+    </form>
+    <div class="card">
+      <div class="tbl"><table>
+        <thead><tr><th>Tarih</th><th>İşlem</th><th class="r">Tutar</th><th></th></tr></thead>
+        <tbody id="ledger"></tbody>
+      </table></div>
+    </div>
+    <div class="actions"><button class="btn danger sm" id="delPerson">Bu kaydı sil</button></div>
+  </div>
+</div>
+<button class="tapstart" id="tapStart" type="button" hidden>🎤 Sekreteri başlatmak için ekrana dokunun</button>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* GitHub sürümü: kayıtlar bu cihazın tarayıcısında (localStorage) tutulur */
+(function(){
+  var KEY='veresiye_defteri_v1',subs={people:[],entries:[]};
+  function load(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.people&&d.entries)return d}catch(e){}return{people:{},entries:{}}}
+  var D=load();
+  function save(){localStorage.setItem(KEY,JSON.stringify(D))}
+  function snap(c){var o=D[c]||{};return{docs:Object.keys(o).map(function(id){var v=o[id];return{id:id,data:function(){return Object.assign({},v)}}}),metadata:{fromCache:false,hasPendingWrites:false}}}
+  function emit(c){subs[c].forEach(function(f){try{f(snap(c))}catch(e){console.error(e)}})}
+  function nid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
+  function coll(c){if(!D[c])D[c]={};if(!subs[c])subs[c]=[];return{
+    add:function(d){var id=nid();D[c][id]=Object.assign({},d);save();setTimeout(function(){emit(c)},0);return Promise.resolve({id:id})},
+    onSnapshot:function(cb){subs[c].push(cb);setTimeout(function(){cb(snap(c))},0);return function(){subs[c]=subs[c].filter(function(f){return f!==cb})}}
+  }}
+  function doc(path){var a=path.split('/'),c=a[0],id=a[1];coll(c);return{
+    set:function(d){D[c][id]=Object.assign({},d);save();setTimeout(function(){emit(c)},0);return Promise.resolve()},
+    update:function(d){if(!D[c][id])return Promise.reject(new Error('yok'));Object.assign(D[c][id],d);save();setTimeout(function(){emit(c)},0);return Promise.resolve()},
+    delete:function(){delete D[c][id];save();setTimeout(function(){emit(c)},0);return Promise.resolve()}
+  }}
+  window.addEventListener('storage',function(e){if(e.key===KEY){D=load();emit('people');emit('entries')}});
+  window.__localDb={
+    replaceAll:function(obj){var nd={people:{},entries:{}};
+      (obj.people||[]).forEach(function(p){var c=Object.assign({},p),id=c.id;delete c.id;if(id)nd.people[id]=c});
+      (obj.entries||[]).forEach(function(e){var c=Object.assign({},e),id=c.id;delete c.id;if(id)nd.entries[id]=c});
+      D=nd;save();emit('people');emit('entries')},
+    count:function(){return{p:Object.keys(D.people).length,e:Object.keys(D.entries).length}}
+  };
+  var db={collection:coll,doc:doc};
+  window.claude={use:function(n){return Promise.resolve(n==='db'?db:null)}};
+})();
+</script>
+<script>
+(function(){
+  var db=null, people=[], entries=[], loaded={p:false,e:false}, pending=false, fromCache=true, failed=false;
+  var view={tab:'musteri',sel:null,q:''};
+  var fmt=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'});
+  var $=function(id){return document.getElementById(id)};
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function money(n){return fmt.format(n)}
+  function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function dateTr(s){var d=new Date(s+'T00:00:00');return isNaN(d)?esc(s):d.toLocaleDateString('tr-TR')}
+  function parseAmt(s){
+    s=String(s).replace(/[₺\s]/g,'');
+    if(s.indexOf(',')>-1){s=s.replace(/\./g,'').replace(',','.')}
+    else if(/^\d{1,3}(\.\d{3})+$/.test(s)){s=s.replace(/\./g,'')}
+    var n=parseFloat(s);return isFinite(n)&&n>0?Math.round(n*100)/100:null;
+  }
+  var tm;function toast(t){var el=$('toast');el.textContent=t;el.hidden=false;clearTimeout(tm);tm=setTimeout(function(){el.hidden=true},3500)}
+
+  function balances(){
+    var b={};entries.forEach(function(e){b[e.personId]=(b[e.personId]||0)+(e.kind==='borc'?e.amount:-e.amount)});
+    return b;
+  }
+  function labels(type){
+    return type==='musteri'
+      ?{add:'Veresiye yaz (+)',pay:'Tahsilat aldım (−)',addW:'Veresiye',payW:'Tahsilat',bal:'bana borçlu',bal0:'borcu yok'}
+      :{add:'Borç ekle (+)',pay:'Ödeme yaptım (−)',addW:'Borç',payW:'Ödeme',bal:'ona borçluyum',bal0:'borç yok'};
+  }
+
+  function renderSync(){
+    var el=$('sync'),t;
+    if(!db){el.className='sync err';t='Senkron kapalı (bu görünümde kayıt yapılamaz)'}
+    else if(failed){el.className='sync err';t='Sunucuya ulaşılamıyor'}
+    else if(!(loaded.p&&loaded.e)||fromCache){el.className='sync work';t='Bağlanıyor…'}
+    else if(pending){el.className='sync work';t='Kaydediliyor…'}
+    else{el.className='sync ok';t='Senkronize'}
+    el.lastChild.textContent=t;
+  }
+
+  function render(){
+    renderSync();
+    var b=balances(), alacak=0, borc=0;
+    people.forEach(function(p){var v=b[p.id]||0;if(v>0){if(p.type==='musteri')alacak+=v;else borc+=v}});
+    $('summary').innerHTML=
+      '<div class="stat"><small>Alacağım</small><b>'+money(alacak)+'</b></div>'+
+      '<div class="stat"><small>Borcum</small><b>'+money(borc)+'</b></div>'+
+      '<div class="stat"><small>Net</small><b>'+money(alacak-borc)+'</b></div>';
+    var sel=view.sel&&people.find(function(p){return p.id===view.sel});
+    if(view.sel&&!sel&&loaded.p){view.sel=null}
+    $('listView').hidden=!!view.sel; $('detailView').hidden=!view.sel;
+    if(view.sel&&sel){renderDetail(sel,b)}else{renderList(b)}
+  }
+
+  function renderList(b){
+    $('tabMus').setAttribute('aria-selected',view.tab==='musteri');
+    $('tabBorc').setAttribute('aria-selected',view.tab==='borc');
+    var q=view.q.toLocaleLowerCase('tr-TR');
+    var rows=people.filter(function(p){return p.type===view.tab&&(!q||String(p.name).toLocaleLowerCase('tr-TR').indexOf(q)>-1)})
+      .sort(function(x,y){return (b[y.id]||0)-(b[x.id]||0)||String(x.name).localeCompare(String(y.name),'tr')});
+    var L=labels(view.tab);
+    if(!rows.length){
+      $('list').innerHTML='<div class="empty">'+(!loaded.p?'Yükleniyor…':people.some(function(p){return p.type===view.tab})
+        ?'Aramayla eşleşen kişi yok.':(view.tab==='musteri'?'Henüz müşteri yok. "Yeni kişi" ile ilk müşterini ekle.':'Henüz borç kaydı yok. "Yeni kişi" ile alacaklıyı ekle.'))+'</div>';
+      return;
+    }
+    $('list').className='list '+(view.tab==='musteri'?'mus':'');
+    $('list').innerHTML=rows.map(function(p){
+      var v=b[p.id]||0, cls=v>0?'pos':v<0?'neg':'zero';
+      return '<button class="row" data-id="'+esc(p.id)+'"><span class="nm">'+esc(p.name)+
+        (p.phone?'<span class="sub">'+esc(p.phone)+'</span>':'')+'</span>'+
+        '<span class="amt '+cls+'">'+(v===0?'—':money(Math.abs(v))+(v<0?' fazla':''))+'</span></button>';
+    }).join('');
+  }
+
+  function renderDetail(p,b){
+    var L=labels(p.type), v=b[p.id]||0;
+    $('dName').textContent=p.name;
+    $('dSub').textContent=(p.type==='musteri'?'Müşteri':'Borçlu olduğum kişi')+(p.phone?' · '+p.phone:'');
+    $('dBal').textContent=money(Math.abs(v));
+    $('dBal').style.color=v===0?'var(--muted)':(v>0&&p.type==='borc'?'var(--bad)':'var(--fg)');
+    $('dBalLbl').textContent=v===0?L.bal0:(v>0?L.bal:'fazla ödenmiş');
+    if(editing&&!entries.some(function(e){return e.id===editing})){editing=null}
+    $('addDebt').textContent=editing?'Değişikliği kaydet':L.add;
+    $('addPay').textContent=L.pay; $('addPay').hidden=!!editing;
+    $('cancelEdit').hidden=!editing; $('kindWrap').hidden=!editing;
+    $('eKind').options[0].textContent=L.addW; $('eKind').options[1].textContent=L.payW;
+    var es=entries.filter(function(e){return e.personId===p.id}).sort(function(x,y){return String(y.date).localeCompare(String(x.date))||(y.ts||0)-(x.ts||0)});
+    $('ledger').innerHTML=es.length?es.map(function(e){
+      var isAdd=e.kind==='borc';
+      return '<tr><td>'+dateTr(e.date)+'</td><td>'+(isAdd?L.addW:L.payW)+(e.note?'<br><span style="color:var(--muted);font-size:13px">'+esc(e.note)+'</span>':'')+
+        '</td><td class="r">'+(isAdd?'+':'−')+money(e.amount)+'</td><td class="r" style="white-space:nowrap"><button class="btn sm" data-edit="'+esc(e.id)+'">Düzenle</button> <button class="btn sm danger" data-del="'+esc(e.id)+'">Sil</button></td></tr>';
+    }).join(''):'<tr><td colspan="4" class="empty">Henüz hareket yok.</td></tr>';
+  }
+
+  async function guarded(fn){
+    if(!db){toast('Senkron kapalı, kayıt yapılamadı.');return false}
+    pending=true;renderSync();
+    try{await fn();return true}
+    catch(e){toast('Kaydedilemedi: '+((e&&e.message)||'bilinmeyen hata'));return false}
+    finally{pending=false;renderSync()}
+  }
+
+  var editing=null;
+  function startEdit(id){
+    var e=entries.find(function(x){return x.id===id});if(!e)return;
+    editing=id;$('eAmt').value=String(e.amount).replace('.',',');$('eDate').value=e.date;$('eNote').value=e.note||'';
+    render();$('eKind').value=e.kind;$('eAmt').focus();$('entryForm').scrollIntoView({block:'nearest'});
+  }
+  function endEdit(){editing=null;$('eAmt').value='';$('eNote').value='';$('eDate').value=today();render()}
+  async function addEntry(kind){
+    var amt=parseAmt($('eAmt').value);
+    if(!amt){toast('Geçerli bir tutar yaz.');$('eAmt').focus();return}
+    var date=$('eDate').value||today();
+    if(editing){
+      var eid=editing,k=$('eKind').value,note=$('eNote').value.trim();
+      var done=await guarded(function(){return db.doc('entries/'+eid).update({kind:k,amount:amt,date:date,note:note})});
+      if(done){endEdit();toast('Hareket güncellendi.')}
+      return;
+    }
+    var ok=await guarded(function(){return db.collection('entries').add({personId:view.sel,kind:kind,amount:amt,date:date,note:$('eNote').value.trim(),ts:Date.now()})});
+    if(ok){$('eAmt').value='';$('eNote').value='';$('eAmt').focus()}
+  }
+
+  function bind(){
+    $('eDate').value=today();
+    document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){view.tab=t.dataset.tab;render()})});
+    $('q').addEventListener('input',function(){view.q=this.value;render()});
+    $('newPerson').addEventListener('click',function(){$('personForm').hidden=false;$('pName').focus()});
+    $('pCancel').addEventListener('click',function(){$('personForm').hidden=true;$('personForm').reset()});
+    $('personForm').addEventListener('submit',async function(ev){
+      ev.preventDefault();
+      var name=$('pName').value.trim();if(!name)return;
+      var data={name:name,phone:$('pPhone').value.trim(),type:view.tab,ts:Date.now()};
+      var ok=await guarded(function(){return db.collection('people').add(data)});
+      if(ok){$('personForm').reset();$('personForm').hidden=true}
+    });
+    $('list').addEventListener('click',function(ev){
+      var r=ev.target.closest('.row');if(!r)return;
+      editing=null;view.sel=r.dataset.id;render();window.scrollTo(0,0);
+    });
+    $('back').addEventListener('click',function(){editing=null;view.sel=null;render()});
+    $('addDebt').addEventListener('click',function(){addEntry('borc')});
+    $('addPay').addEventListener('click',function(){addEntry('odeme')});
+    $('cancelEdit').addEventListener('click',endEdit);
+    $('entryForm').addEventListener('submit',function(ev){ev.preventDefault();addEntry('borc')});
+    var armed=null;
+    $('ledger').addEventListener('click',function(ev){
+      var eb=ev.target.closest('[data-edit]');if(eb){startEdit(eb.dataset.edit);return}
+      var btn=ev.target.closest('[data-del]');if(!btn)return;
+      if(armed!==btn.dataset.del){armed=btn.dataset.del;btn.textContent='Emin misin?';setTimeout(function(){if(armed===btn.dataset.del){armed=null;btn.textContent='Sil'}},4000);return}
+      armed=null;
+      guarded(function(){return db.doc('entries/'+btn.dataset.del).delete()});
+    });
+    var dArmed=false;
+    $('delPerson').addEventListener('click',function(){
+      var b=this;
+      if(!dArmed){dArmed=true;b.textContent='Tüm hareketleriyle silinsin mi? Tekrar bas';setTimeout(function(){dArmed=false;b.textContent='Bu kaydı sil'},4000);return}
+      dArmed=false;b.textContent='Bu kaydı sil';
+      var id=view.sel;
+      guarded(async function(){
+        var ids=entries.filter(function(e){return e.personId===id}).map(function(e){return e.id});
+        for(var i=0;i<ids.length;i++){await db.doc('entries/'+ids[i]).delete()}
+        await db.doc('people/'+id).delete();
+        view.sel=null;
+      }).then(render);
+    });
+  }
+
+  function buildTsv(){
+    var b=balances(),pm={},L=['Sekme\tİsim\tTelefon\tTarih\tİşlem\tTutar\tNot'];
+    people.forEach(function(p){pm[p.id]=p});
+    function cl(v){return String(v==null?'':v).replace(/[\t\r\n]+/g,' ')}
+    function n(v){return String(v).replace('.',',')}
+    var es=entries.slice().sort(function(x,y){var a=pm[x.personId],c=pm[y.personId];return String(a&&a.name).localeCompare(String(c&&c.name),'tr')||String(x.date).localeCompare(String(y.date))||(x.ts||0)-(y.ts||0)});
+    es.forEach(function(e){var p=pm[e.personId];if(!p)return;var Lb=labels(p.type);
+      L.push([p.type==='musteri'?'Müşteri':'Borçlarım',cl(p.name),cl(p.phone),cl(e.date),e.kind==='borc'?Lb.addW:Lb.payW,(e.kind==='borc'?'':'-')+n(e.amount),cl(e.note)].join('\t'))});
+    L.push('');L.push('Sekme\tİsim\tTelefon\tBakiye');
+    people.slice().sort(function(x,y){return String(x.type).localeCompare(String(y.type))||String(x.name).localeCompare(String(y.name),'tr')})
+      .forEach(function(p){L.push([p.type==='musteri'?'Müşteri':'Borçlarım',cl(p.name),cl(p.phone),n(b[p.id]||0)].join('\t'))});
+    return L.join('\n');
+  }
+  $('copyAll').addEventListener('click',async function(){
+    var t=buildTsv(),box=$('copyBox');
+    try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Kopyalandı. Excel\'de boş bir sayfaya yapıştırın.';box.hidden=true}
+    catch(e){box.value=t;box.hidden=false;box.focus();box.select();$('copyMsg').textContent='Otomatik kopyalanamadı: kutudaki her şeyi seçip kopyalayın.'}
+  });
+
+  function buildJson(){
+    function strip(o){var c=Object.assign({},o);return c}
+    return JSON.stringify({app:'veresiye',v:1,at:new Date().toISOString(),people:people.map(strip),entries:entries.map(strip)});
+  }
+  $('copyJson').addEventListener('click',async function(){
+    var t=buildJson(),box=$('copyBox');
+    try{await navigator.clipboard.writeText(t);$('copyMsg').textContent='Yedek kopyalandı ('+people.length+' kişi, '+entries.length+' hareket). Yeni sayfada "Yedek yükle" kutusuna yapıştırın.';box.hidden=true}
+    catch(e){box.value=t;box.hidden=false;box.focus();box.select();$('copyMsg').textContent='Otomatik kopyalanamadı: kutudaki her şeyi seçip kopyalayın.'}
+  });
+
+  /* ---------- GitHub sürümü: yedek indir / yükle ---------- */
+  (function(){
+    $('bkDown').addEventListener('click',function(){
+      var b=new Blob([buildJson()],{type:'application/json'}),a=document.createElement('a');
+      a.href=URL.createObjectURL(b);a.download='veresiye-yedek-'+new Date().toISOString().slice(0,10)+'.json';
+      document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000);
+      $('copyMsg').textContent='Yedek dosyası indirildi.';
+    });
+    $('bkUpBtn').addEventListener('click',function(){$('bkPaste').hidden=!$('bkPaste').hidden});
+    $('bkPick').addEventListener('click',function(){$('bkFile').click()});
+    function apply(txt){
+      var o;try{o=JSON.parse(txt)}catch(e){$('copyMsg').textContent='Yedek okunamadı: metin eksik ya da bozuk.';return}
+      if(!o||!Array.isArray(o.people)||!Array.isArray(o.entries)){$('copyMsg').textContent='Bu bir veresiye yedeği değil.';return}
+      var c=window.__localDb.count();
+      if(c.p&&!confirm('Bu cihazdaki '+c.p+' kişi ve '+c.e+' hareket silinip yedekteki '+o.people.length+' kişi ve '+o.entries.length+' hareket yüklenecek. Devam edilsin mi?'))return;
+      window.__localDb.replaceAll(o);$('bkPaste').hidden=true;$('bkText').value='';
+      $('copyMsg').textContent='Yedek yüklendi: '+o.people.length+' kişi, '+o.entries.length+' hareket.';
+    }
+    $('bkLoad').addEventListener('click',function(){apply($('bkText').value)});
+    $('bkFile').addEventListener('change',function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){apply(String(r.result))};r.readAsText(f);this.value=''});
+  })();
+
+  /* ---------- Sesli / yazılı komut ---------- */
+  function nrm(t){return String(t||'').toLocaleLowerCase('tr-TR').replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ı/g,'i').replace(/ö/g,'o').replace(/ş/g,'s').replace(/ü/g,'u').replace(/â/g,'a').replace(/î/g,'i').replace(/û/g,'u')}
+  function toks(t){return nrm(t).replace(/['’`]/g,'').split(/[^a-z0-9.,]+/).map(function(w){return w.replace(/^[.,]+|[.,]+$/g,'')}).filter(Boolean)}
+  var NUMW={sifir:0,bir:1,iki:2,uc:3,dort:4,bes:5,alti:6,yedi:7,sekiz:8,dokuz:9,on:10,yirmi:20,otuz:30,kirk:40,elli:50,altmis:60,yetmis:70,seksen:80,doksan:90};
+  function numTok(w){if(/^\d+([.,]\d+)*$/.test(w)){var v=parseAmt(w);return v==null?null:v}if(w in NUMW)return NUMW[w];if(w==='yuz')return'y';if(w==='bin')return'b';if(w==='milyon')return'm';if(w==='bucuk')return'h';return null}
+  function findAmount(ts){
+    var best=null;
+    for(var i=0;i<ts.length;i++){
+      if(numTok(ts[i])==null)continue;
+      var total=0,cur=0,used=[],j=i,any=false;
+      for(;j<ts.length;j++){
+        var v=numTok(ts[j]);if(v==null)break;
+        if(typeof v==='number'){cur+=v;any=true}
+        else if(v==='y'){cur=(cur||1)*100;any=true}
+        else if(v==='b'){total+=(cur||1)*1000;cur=0;any=true}
+        else if(v==='m'){total+=(cur||1)*1e6;cur=0;any=true}
+        else if(v==='h'){cur+=0.5}
+        used.push(j);
+      }
+      var amt=Math.round((total+cur)*100)/100;
+      if(any&&amt>0&&(!best||amt>best.amt))best={amt:amt,used:used};
+      i=j;
+    }
+    return best;
+  }
+  var GENERIC={usta:1,abi:1,abla:1,hoca:1,set:1,verdik:1,bey:1,hanim:1};
+  function findPerson(ts,skip){
+    var words=ts.filter(function(w,i){return !skip[i]});
+    function has(nt){return words.some(function(w){return w===nt||(nt.length>=3&&w.indexOf(nt)===0)})}
+    var full=[],part=[];
+    people.forEach(function(p){
+      var nt=toks(p.name).filter(function(w){return !/^\d+$/.test(w)});if(!nt.length)return;
+      var m=nt.filter(has),sig=m.filter(function(w){return !GENERIC[w]});
+      if(m.length===nt.length)full.push({p:p,n:nt.length});
+      else if(sig.length)part.push({p:p,n:sig.length});
+    });
+    full.sort(function(a,b){return b.n-a.n});part.sort(function(a,b){return b.n-a.n});
+    if(full.length&&(full.length===1||full[0].n>full[1].n))return{one:full[0].p};
+    var c=(full.length?full:part).map(function(x){return x.p});
+    return{many:c.slice(0,8)};
+  }
+  var MINUS_P={musteri:['tahsil','ode','dus','cikar','eksilt','yatir','geri'],borc:['ode','dus','cikar','eksilt','gonder','yatir','kapat']};
+  var MINUS_X={musteri:['aldim','verdi','geldi'],borc:['verdim']};
+  var PLUS_P={musteri:['veresiye','ekle','yaz','artir','ilave','borc'],borc:['borc','ekle','yaz','artir','ilave']};
+  var PLUS_X={musteri:['verdim','aldi','gotur','gotudu','gotdu'],borc:['aldim','geldi']};
+  function findKind(ts,type){
+    function hit(P,X){return ts.some(function(w){return X[type].indexOf(w)>-1||P[type].some(function(p){return w.indexOf(p)===0})})}
+    if(hit(MINUS_P,MINUS_X))return'odeme';
+    if(hit(PLUS_P,PLUS_X))return'borc';
+    return null;
+  }
+  function vmsg(t,c){var m=$('vMsg');m.className='vmsg'+(c?' '+c:'');m.textContent=t}
+  var lastVoice=null;
+  function showUndo(text){
+    var m=$('vMsg');m.className='vmsg ok';m.textContent=text+' ';
+    var u=document.createElement('button');u.className='btn sm';u.type='button';u.textContent='Geri al';
+    u.addEventListener('click',function(){var id=lastVoice;if(!id)return;lastVoice=null;
+      guarded(function(){return db.doc('entries/'+id).delete()}).then(function(ok){if(ok)vmsg('Geri alındı.','ok')})});
+    m.appendChild(u);
+  }
+  async function saveVoice(p,kind,amt,src){
+    var ref=null;
+    var ok=await guarded(async function(){ref=await db.collection('entries').add({personId:p.id,kind:kind,amount:amt,date:today(),note:'Sesli: '+src.slice(0,140),ts:Date.now()})});
+    if(!ok)return;
+    lastVoice=ref&&ref.id;closePending();$('vText').value='';
+    var L=labels(p.type);
+    showUndo(p.name+': '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazıldı.');
+  }
+  var pendSrc='';
+  function pendPerson(){var id=$('vPerson').value;return people.find(function(p){return p.id===id})}
+  function setPendLabels(){
+    var p=pendPerson(),L=labels(p?p.type:'musteri'),k=$('vKind');
+    k.options[1].textContent=L.add;k.options[2].textContent=L.pay;
+    var amt=parseAmt($('vAmt').value),kind=k.value;
+    $('vQ').textContent=(p&&amt&&kind)?(p.name+' hesabına '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazılsın mı?'):'Eksik bilgileri seçin, sonra Onayla\'ya basın:';
+  }
+  function openPending(src,cands,amt,kind){
+    pendSrc=src;
+    var list=cands.length?cands:people.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'tr')});
+    $('vPerson').innerHTML=(cands.length===1?'':'<option value="">— kişi seçin —</option>')+list.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.type==='borc'?' (borçlarım)':'')+'</option>'}).join('');
+    $('vAmt').value=amt?String(amt).replace('.',','):'';
+    $('vKind').value=kind||'';
+    $('vPend').hidden=false;setPendLabels();
+    $('vPend').scrollIntoView({block:'nearest'});
+  }
+  function closePending(){$('vPend').hidden=true;pendSrc=''}
+  function runCommand(src){
+    src=String(src||'').trim();if(!src)return;
+    var ts=toks(src);
+    if(isLeave(src)){doLeave();return}
+    if(!$('vPend').hidden&&ts.length<=3){
+      if(ts.some(function(w){return /^(onay|evet|tamam|kaydet|uygula)/.test(w)})){pendSave();return}
+      if(ts.some(function(w){return /^(vazgec|iptal|hayir|sil)/.test(w)})){closePending();vmsg('Vazgeçildi.');$('vText').value='';return}
+    }
+    if(!db){vmsg('Senkron kapalı, komut uygulanamadı.','err');return}
+    if(!loaded.p){vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
+    var am=findAmount(ts),skip={};
+    if(am)am.used.forEach(function(i){skip[i]=1});
+    var pr=findPerson(ts,skip);
+    var p=pr.one,kind=p?findKind(ts,p.type):null;
+    vmsg('Duyulan: "'+src+'"'+(!p?(pr.many.length?' — birden fazla kişi uyuyor.':' — isim bulunamadı.'):!am?' — tutar anlaşılamadı.':!kind?' — eklensin mi düşülsün mü belli değil.':''),(p&&am&&kind)?'':'err');
+    openPending(src,p?[p]:pr.many,am&&am.amt,kind);
+  }
+  function pendSave(){
+    var p=pendPerson();if(!p){vmsg('Kişi seçin.','err');return}
+    var amt=parseAmt($('vAmt').value);if(!amt){vmsg('Geçerli bir tutar yazın.','err');$('vAmt').focus();return}
+    var kind=$('vKind').value;if(!kind){vmsg('İşlemi seçin (ekle ya da düş).','err');return}
+    return saveVoice(p,kind,amt,pendSrc||'');
+  }
+  $('vText').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();runCommand(this.value)}});
+  $('vPerson').addEventListener('change',function(){var p=pendPerson();if(p&&pendSrc&&!$('vKind').value){var k=findKind(toks(pendSrc),p.type);if(k)$('vKind').value=k}setPendLabels()});
+  $('vKind').addEventListener('change',setPendLabels);
+  $('vAmt').addEventListener('input',setPendLabels);
+  $('vOk').addEventListener('click',pendSave);
+  $('vCancel').addEventListener('click',function(){closePending();vmsg('Vazgeçildi.');$('vText').value=''});
+
+  /* --- Eller serbest akış: dinle → anla → sesli sor → "onaylıyorum" → kaydet, mikrofonu kapat --- */
+  var dict=null,wsr=null,engine=null,micOn=false,phase='idle',heard='',deb=null,silT=null,confT=null,muteUntil=0;
+  function micDraw(){var b=$('micBtn');b.classList.toggle('on',micOn);b.setAttribute('aria-label',micOn?'Dinlemeyi bitir':'Sesli komut');b.title=micOn?'Durdurmak için dokunun':'Sesli komut'}
+  function clearT(){clearTimeout(deb);clearTimeout(silT);clearTimeout(confT)}
+  function say(t){
+    return new Promise(function(res){
+      var ss=window.speechSynthesis,done=false;
+      function fin(){if(done)return;done=true;muteUntil=Date.now()+1500;res()}
+      if(!ss||!window.SpeechSynthesisUtterance){muteUntil=Date.now()+300;return res()}
+      try{
+        var u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.rate=1.05;
+        var v=(ss.getVoices()||[]).find(function(v){return /^tr/i.test(v.lang)});if(v)u.voice=v;
+        u.onend=fin;u.onerror=fin;muteUntil=Date.now()+60000;
+        ss.cancel();ss.speak(u);setTimeout(fin,4000+t.length*90);
+      }catch(e){fin()}
+    });
+  }
+  var LEAVE=['Prizleri kontrol et.','Işıkları kontrol et.','Şarjda pil var mı, kontrol et.'];
+  function isLeave(t){var n=' '+toks(t).join(' ')+' ';return /( ayril| cikiyorum| cikiyoz| gidiyorum| kapatiyorum)/.test(n)&&!findAmount(toks(t))}
+  function doLeave(){
+    var m=$('vMsg');m.className='vmsg ok';m.textContent='Dükkandan çıkmadan önce:';
+    var ul=document.createElement('ul');ul.style.margin='6px 0 0';ul.style.paddingLeft='20px';ul.style.fontSize='17px';ul.style.color='var(--fg)';
+    LEAVE.forEach(function(x){var li=document.createElement('li');li.textContent=x;ul.appendChild(li)});m.appendChild(ul);
+    closePending();$('vText').value='';
+    say('Dükkandan çıkmadan önce. '+LEAVE.join(' ')+' İyi akşamlar.');
+  }
+  var GREET=['Buyurun, sizi dinliyorum.'];
+  var manualOff=false,WAKE_MSG='Sekreter dinliyor. Komut için önce "Hey Sekreter" deyin.';
+  function stopListen(){
+    clearT();phase='idle';
+    if(engine==='d'&&dict){dict.stop().catch(function(){})}
+    if(engine==='w'&&wsr){var w=wsr;wsr=null;try{w.abort()}catch(e){}}
+    engine=null;micOn=false;micDraw();showTap();
+  }
+  /* bir iş bitince mikrofon açık kalır, yeniden "Hey Sekreter" beklenir */
+  function toWake(){clearT();clearTimeout(wakeT);heard='';phase=micOn?'wake':'idle';if(micOn)$('vText').value=''}
+  function isYes(ts){return ts.some(function(w){return /^(onayliyorum|onayla|onaylarim|onayladim|evet|tamam|olur|kaydet)$/.test(w)})}
+  function isNo(ts){return ts.some(function(w){return /^(vazgec|vazgectim|iptal|hayir|istemiyorum|dur)$/.test(w)})}
+  /* "Hey Sekreter" farklı yazıya dökülebilir: sekreter, secretary, sekter, skreter, "hey şeker"... */
+  var WAKE_RE=/^(sekr|secr|sekt|skre|sekir|sekere|sikre|sekred|sakre)/;
+  function afterWake(t){
+    var ws=String(t).split(/\s+/);
+    for(var i=0;i<ws.length;i++){
+      var w=nrm(ws[i]).replace(/[^a-z]/g,''),prev=i>0?nrm(ws[i-1]).replace(/[^a-z]/g,''):'';
+      if(w.indexOf('hey')===0&&w.length>4)w=w.slice(3);
+      if(WAKE_RE.test(w)||(/^(hey|hay|ey|hi|he)$/.test(prev)&&/^s[ae]k/.test(w)))return ws.slice(i+1).join(' ');
+    }
+    return null;
+  }
+  var wakeT=null;
+  function wakeUp(rest){
+    phase='cmd';heard='';closePending();clearTimeout(wakeT);
+    rest=String(rest||'').trim();
+    if(rest){$('vText').value=rest;vmsg('Dinliyorum…','ok');clearTimeout(silT);silT=setTimeout(giveUp,8000);return}
+    var hi=GREET[Math.floor(Math.random()*GREET.length)];
+    $('vText').value='';vmsg(hi,'ok');
+    say(hi);
+    clearTimeout(silT);silT=setTimeout(giveUp,10000);
+  }
+  function onPart(t){
+    t=String(t||'').trim();
+    if(!t||Date.now()<muteUntil)return;
+    if(phase==='wake'){
+      $('vText').value=t; /* ne duyulduğu ekranda görünsün */
+      var r=afterWake(t);if(r==null)return;
+      /* uyandırma kelimesi duyuldu: cümle devam ediyorsa bekle, bitmişse selam ver */
+      phase='waking';clearTimeout(wakeT);
+      wakeT=setTimeout(function(){if(phase==='waking')wakeUp('')},1200);
+      return;
+    }
+    if(phase==='waking'){var r2=afterWake(t);if(r2&&r2.trim()){clearTimeout(wakeT);wakeT=setTimeout(function(){if(phase==='waking')wakeUp('')},2500)}return}
+    if(phase!=='cmd')return;
+    var w=afterWake(t);if(w!=null)t=w;
+    clearTimeout(deb);$('vText').value=(heard+' '+t).trim();
+  }
+  function onFin(t){
+    t=String(t||'').trim();if(!t||Date.now()<muteUntil)return;
+    if(phase==='wake'||phase==='waking'){
+      var rest=afterWake(t);
+      if(rest==null){if(phase==='wake'){$('vText').value=t;return}rest=t}
+      clearTimeout(wakeT);rest=rest.trim();
+      if(!rest){wakeUp('');return}
+      wakeUp(rest);t=rest;
+    }
+    if(phase==='cmd'){
+      var w2=afterWake(t);if(w2!=null)t=w2.trim();if(!t)return;
+      if(!heard&&isNo(toks(t))&&!findAmount(toks(t))){toWake();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');return}
+      heard=(heard+' '+t).trim();$('vText').value=heard;
+      if(isLeave(heard)){toWake();doLeave();return}
+      clearTimeout(deb);deb=setTimeout(evalCmd,1300);
+      clearTimeout(silT);silT=setTimeout(giveUp,8000);
+    }else if(phase==='confirm'){
+      var ts=toks(t);
+      if(isYes(ts))doYes();else if(isNo(ts))doNo();
+    }
+  }
+  function evalCmd(){
+    if(phase!=='cmd')return;
+    if(!db||!loaded.p){toWake();vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
+    var ts=toks(heard),am=findAmount(ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});
+    var pr=findPerson(ts,skip),p=pr.one,kind=p?findKind(ts,p.type):null;
+    if(!(p&&am&&kind))return; /* daha konuşuyor olabilir; sessizlik süresi bekleniyor */
+    clearTimeout(silT);phase='confirm';
+    openPending(heard,[p],am.amt,kind);
+    var tl=String(am.amt).replace('.',',');
+    var q=p.name+' hesabına '+tl+' lira '+(kind==='borc'?(p.type==='musteri'?'veresiye ekliyorum':'borç ekliyorum'):(p.type==='musteri'?'tahsilat düşüyorum':'ödeme düşüyorum'))+'. Onaylıyor musun?';
+    vmsg('Duyulan: "'+heard+'". Onaylıyorsanız "onaylıyorum" deyin.');
+    say(q).then(function(){
+      if(phase!=='confirm')return;
+      vmsg('Dinliyorum: "onaylıyorum" ya da "vazgeç" deyin.');
+      confT=setTimeout(function(){if(phase==='confirm'){toWake();vmsg('Cevap gelmedi. Onaylamak için Onayla\'ya basın.','err')}},20000);
+    });
+  }
+  function giveUp(){
+    if(phase!=='cmd')return;
+    var h=heard;toWake();
+    if(!h){vmsg(WAKE_MSG);return}
+    runCommand(h);say('Tam anlayamadım, lütfen ekrandan seçin.');
+  }
+  async function doYes(){
+    if(phase!=='confirm')return;
+    toWake();
+    var before=lastVoice;await pendSave();
+    if(lastVoice&&lastVoice!==before)say('Kaydedildi.');
+  }
+  function doNo(){
+    if(phase!=='confirm')return;
+    toWake();closePending();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');
+  }
+  function noMic(){
+    vmsg('Bu ekranda mikrofon açılamıyor. Sayfayı telefonda Chrome ile açın (⋮ → "Tarayıcıda aç"), ya da kutuya dokunup klavyenin mikrofon tuşuyla konuşun.','err');
+    hideTap(true);
+  }
+  function startWeb(){
+    var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return false;
+    try{wsr=new SR()}catch(e){return false}
+    var me=wsr;wsr.lang='tr-TR';wsr.interimResults=true;wsr.continuous=true;
+    wsr.onresult=function(e){var part='';for(var i=e.resultIndex;i<e.results.length;i++){var r=e.results[i];if(r.isFinal)onFin(r[0].transcript);else part+=r[0].transcript}onPart(part)};
+    wsr.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){var a=autoTry;stopListen();if(a){vmsg('Tarayıcı mikrofonu dokunmadan açtırmadı. Başlatmak için ekrana bir kez dokunun.','err');showTap()}else noMic()}};
+    wsr.onend=function(){if(wsr===me&&micOn){try{me.start()}catch(e){stopListen()}}};
+    try{wsr.start()}catch(e){wsr=null;return false}
+    engine='w';return true;
+  }
+  function begin(){muteUntil=0;phase='wake';heard='';micOn=true;micDraw();hideTap();$('vText').value='';vmsg(WAKE_MSG,'ok')}
+  /* dinlemeyi başlat: tarayıcı kuralı gereği bir dokunuşun içinden çağrılmalı */
+  var autoTry=false;
+  function startListening(auto){
+    if(micOn)return;autoTry=!!auto;
+    try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}
+    if(dict){
+      engine='d';var pr=dict.start({language:'tr'});begin();
+      pr.catch(function(e){
+        var c=e&&e.code;engine=null;phase='idle';micOn=false;micDraw();clearT();
+        if(c==='not_granted'){vmsg('Mikrofon izni verilmedi. Komutu yazabilirsiniz.','err');hideTap(true)}
+        else if(c==='unavailable'){dict=null;noMic()}
+        else if(c==='no_gesture'){vmsg('Tarayıcı mikrofonu dokunmadan açtırmadı. Başlatmak için ekrana bir kez dokunun.','err');showTap()}
+        else if(c!=='stopped'){vmsg('Dinleme başlamadı ('+(c||'hata')+'). Ekrana tekrar dokunun.','err');showTap()}
+      });
+      return;
+    }
+    if(startWeb()){begin();return}
+    if(auto){showTap();return}
+    noMic();
+  }
+  var tapDead=false;
+  function showTap(){if(!manualOff&&!tapDead)$('tapStart').hidden=false}
+  function hideTap(forever){$('tapStart').hidden=true;if(forever)tapDead=true}
+  $('micBtn').addEventListener('click',function(ev){
+    ev.stopPropagation();
+    if(micOn){manualOff=true;stopListen();vmsg('Sekreter durduruldu. Tekrar başlatmak için 🎤\'ye basın.');return}
+    manualOff=false;startListening(false);
+  });
+  /* sayfa açılınca: ilk dokunuşta Sekreter dinlemeye başlar */
+  document.addEventListener('click',function(ev){
+    if(micOn||manualOff||tapDead)return;
+    if(ev.target.closest&&ev.target.closest('input,select,textarea,#micBtn'))return;
+    startListening(false);
+  },true);
+  $('tapStart').addEventListener('click',function(){$('tapStart').hidden=true});
+  $('vOk').addEventListener('click',function(){if(phase==='confirm')toWake()});
+  $('vCancel').addEventListener('click',function(){if(phase!=='idle'&&phase!=='wake')toWake()});
+  (async function(){
+    try{dict=window.claude&&await window.claude.use('dictation')}catch(e){dict=null}
+    if(dict){
+      dict.onPartial(function(e){onPart(e.text)});
+      dict.onFinal(function(e){onFin(e.text)});
+      dict.onState(function(e){if(e.state==='idle'&&engine==='d'){engine=null;micOn=false;micDraw();clearT();phase='idle';
+        if(e.reason==='not_granted'){vmsg('Mikrofon izni kapalı. Komutu yazabilirsiniz.','err');hideTap(true)}
+        else if(!manualOff){vmsg('Sekreter durdu. Tekrar başlatmak için ekrana dokunun.','err');showTap()}}});
+      showTap();
+    }else if(window.SpeechRecognition||window.webkitSpeechRecognition){showTap()}
+    if(dict||window.SpeechRecognition||window.webkitSpeechRecognition){setTimeout(function(){if(!micOn&&!manualOff&&!tapDead)startListening(true)},2000)}
+    else{noMic()}
+  })();
+  try{window.speechSynthesis&&window.speechSynthesis.getVoices()}catch(e){}
+
+  function snapMeta(s){pending=s.metadata.hasPendingWrites;fromCache=s.metadata.fromCache}
+  function toList(s){return s.docs.map(function(d){var o=Object.assign({},d.data());o.id=d.id;return o})}
+
+  bind();render();
+  var timer=setTimeout(function(){failed=true;renderSync()},10000);
+  function onErr(){clearTimeout(timer);failed=true;render()}
+  (async function(){
+    try{db=window.claude&&await window.claude.use('db')}catch(e){db=null}
+    if(!db){clearTimeout(timer);render();return}
+    db.collection('people').onSnapshot(function(s){people=toList(s);loaded.p=true;snapMeta(s);if(!s.metadata.fromCache){clearTimeout(timer);failed=false}render()},onErr);
+    db.collection('entries').onSnapshot(function(s){entries=toList(s);loaded.e=true;snapMeta(s);if(!s.metadata.fromCache){clearTimeout(timer);failed=false}render()},onErr);
+  })();
+})();
+</script>
+
+</body></html>
