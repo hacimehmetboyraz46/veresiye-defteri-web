@@ -636,7 +636,36 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     var L=labels(p.type);
     showUndo(p.name+': '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazıldı.');
   }
-  var pendSrc='',pendNew=null;
+  var pendSrc='',pendNew=null,pendUndo=null;
+  /* Sesle geri alma: "son işlemi geri al", "son kaydı sil" */
+  function isUndo(ts){
+    var n=' '+ts.join(' ')+' ';
+    return / geri (al|alin|aliver|almak)/.test(n)||/ son (islem|islemi|kayit|kaydi|hareket|hareketi)[a-z]* .*(sil|iptal|kaldir|geri)/.test(n)||/ (sil|iptal et|kaldir) .*son (islem|kayit|kaydi|hareket)/.test(n);
+  }
+  function lastAction(){
+    var e=entries.slice().sort(function(a,b){return (b.ts||0)-(a.ts||0)})[0];
+    var used={};entries.forEach(function(x){used[x.personId]=1});
+    var p=people.filter(function(x){return !used[x.id]}).sort(function(a,b){return (b.ts||0)-(a.ts||0)})[0];
+    if(p&&(!e||(p.ts||0)>(e.ts||0)))return{type:'person',id:p.id,text:p.name+' kaydını',done:p.name+' silindi.'};
+    if(!e)return null;
+    var pp=people.find(function(x){return x.id===e.personId}),L=labels(pp?pp.type:'musteri');
+    var nm=pp?pp.name:'Bilinmeyen kişi';
+    return{type:'entry',id:e.id,text:nm+' hesabındaki '+spokenMoney(e.amount)+' '+(e.kind==='borc'?L.addW:L.payW).toLocaleLowerCase('tr-TR')+' kaydını',
+      show:nm+': '+(e.kind==='borc'?L.addW+' +':L.payW+' −')+money(e.amount)+' ('+dateTr(e.date)+')',done:'Geri alındı.'};
+  }
+  function openUndo(a){
+    pendUndo=a;pendNew=null;pendSrc='';pendGrid(false);
+    $('vQ').textContent='Geri alınsın mı? '+(a.show||a.text.replace(/ kaydını$/,''));
+    $('vPend').hidden=false;$('vPend').scrollIntoView({block:'nearest'});
+  }
+  async function doUndo(){
+    var a=pendUndo;if(!a)return false;
+    var ok=await guarded(function(){return db.doc((a.type==='person'?'people/':'entries/')+a.id).delete()});
+    if(!ok)return false;
+    if(lastVoice===a.id)lastVoice=null;
+    closePending();$('vText').value='';vmsg(a.done,'ok');
+    return true;
+  }
   function pendGrid(show){var g=$('vPend').querySelector('.grid');if(g)g.style.display=show?'':'none'}
   /* Sesle yeni kişi: "yeni müşteri Zeki Usta", "yeni alacaklı Toptancı Ali" */
   var NEW_STOP=/^(ekle|ekler|eklermisin|kaydet|olarak|adinda|adli|isimli|isminde|lutfen|yap|olsun|ac|yeni|bir|hey|sekreter)$/;
@@ -654,7 +683,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     return{name:name.join(' ').toLocaleUpperCase('tr-TR'),type:type};
   }
   function openNew(np){
-    pendNew=np;pendSrc='';pendGrid(false);
+    pendNew=np;pendUndo=null;pendSrc='';pendGrid(false);
     $('vQ').textContent=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' eklensin mi?';
     $('vPend').hidden=false;$('vPend').scrollIntoView({block:'nearest'});
   }
@@ -668,6 +697,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   }
   /* yazarak da yeni kişi ve soru */
   function typedSpecial(src,ts,am){
+    if(!am&&isUndo(ts)){var a=lastAction();if(!a){vmsg('Geri alınacak işlem yok.','err');return true}openUndo(a);vmsg('Onaylıyorsanız Onayla\'ya basın.');return true}
     if(!am&&isNewPerson(ts)){
       var np=parseNewPerson(src);
       if(!np){vmsg('Yeni kişinin adını anlayamadım.','err');return true}
@@ -685,7 +715,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     $('vQ').textContent=(p&&amt&&kind)?(p.name+' hesabına '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazılsın mı?'):'Eksik bilgileri seçin, sonra Onayla\'ya basın:';
   }
   function openPending(src,cands,amt,kind){
-    pendSrc=src;pendNew=null;pendGrid(true);
+    pendSrc=src;pendNew=null;pendUndo=null;pendGrid(true);
     var list=cands.length?cands:people.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'tr')});
     $('vPerson').innerHTML=(cands.length===1?'':'<option value="">— kişi seçin —</option>')+list.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.type==='borc'?' (borçlarım)':'')+'</option>'}).join('');
     $('vAmt').value=amt?String(amt).replace('.',','):'';
@@ -693,12 +723,12 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     $('vPend').hidden=false;setPendLabels();
     $('vPend').scrollIntoView({block:'nearest'});
   }
-  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendGrid(true)}
+  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendUndo=null;pendGrid(true)}
   function runCommand(src){
     src=String(src||'').trim();if(!src)return;
     var ts=toks(src);
     if(isLeave(src)){doLeave();return}
-    if(!$('vPend').hidden&&ts.length<=3){
+    if(!$('vPend').hidden&&ts.length<=3&&!isUndo(ts)){
       if(ts.some(function(w){return /^(onay|evet|tamam|kaydet|uygula)/.test(w)})){pendSave();return}
       if(ts.some(function(w){return /^(vazgec|iptal|hayir|sil)/.test(w)})){closePending();vmsg('Vazgeçildi.');$('vText').value='';return}
     }
@@ -713,6 +743,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     openPending(src,p?[p]:pr.many,am&&am.amt,kind);
   }
   function pendSave(){
+    if(pendUndo)return doUndo();
     if(pendNew)return saveNew();
     var p=pendPerson();if(!p){vmsg('Kişi seçin.','err');return}
     var amt=parseAmt($('vAmt').value);if(!amt){vmsg('Geçerli bir tutar yazın.','err');$('vAmt').focus();return}
@@ -833,7 +864,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     }
     if(phase==='cmd'){
       var w2=afterWake(t);if(w2!=null)t=w2.trim();if(!t)return;
-      if(!heard&&isNo(toks(t))&&!findAmount(toks(t))){toWake();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');return}
+      if(!heard&&isNo(toks(t))&&!findAmount(toks(t))&&!isUndo(toks(t))){toWake();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');return}
       heard=(heard+' '+t).trim();$('vText').value=heard;
       if(isLeave(heard)){toWake();doLeave();return}
       clearTimeout(deb);deb=setTimeout(evalCmd,1300);
@@ -884,6 +915,18 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     if(phase!=='cmd')return;
     if(!db||!loaded.p){toWake();vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
     var ts=toks(heard),am=findAmount(ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});
+    if(!am&&isUndo(ts)){
+      var ua=lastAction();clearTimeout(silT);
+      if(!ua){toWake();vmsg('Geri alınacak işlem yok.','err');say('Geri alınacak işlem yok.');return}
+      phase='confirm';openUndo(ua);
+      vmsg('Onaylıyorsanız "onaylıyorum" deyin.');
+      say(ua.text+' siliyorum. Onaylıyor musun?').then(function(){
+        if(phase!=='confirm')return;
+        vmsg('Dinliyorum: "onaylıyorum" ya da "vazgeç" deyin.');
+        confT=setTimeout(function(){if(phase==='confirm'){toWake();vmsg('Cevap gelmedi. Onaylamak için Onayla\'ya basın.','err')}},20000);
+      });
+      return;
+    }
     if(!am&&isNewPerson(ts)){
       var np=parseNewPerson(heard);clearTimeout(silT);
       if(!np){toWake();vmsg('Yeni kişinin adını anlayamadım.','err');say('Yeni kişinin adını anlayamadım.');return}
@@ -926,6 +969,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   async function doYes(){
     if(phase!=='confirm')return;
     toWake();
+    if(pendUndo){var dn=pendUndo.done,uok=await pendSave();if(uok)say(dn);return}
     if(pendNew){var nm=pendNew.name,ok=await pendSave();if(ok)say(nm+' eklendi.');return}
     var before=lastVoice;await pendSave();
     if(lastVoice&&lastVoice!==before)say('Kaydedildi.');
