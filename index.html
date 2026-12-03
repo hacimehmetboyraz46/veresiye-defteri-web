@@ -636,7 +636,47 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     var L=labels(p.type);
     showUndo(p.name+': '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazıldı.');
   }
-  var pendSrc='';
+  var pendSrc='',pendNew=null;
+  function pendGrid(show){var g=$('vPend').querySelector('.grid');if(g)g.style.display=show?'':'none'}
+  /* Sesle yeni kişi: "yeni müşteri Zeki Usta", "yeni alacaklı Toptancı Ali" */
+  var NEW_STOP=/^(ekle|ekler|eklermisin|kaydet|olarak|adinda|adli|isimli|isminde|lutfen|yap|olsun|ac|yeni|bir|hey|sekreter)$/;
+  function isNewPerson(ts){
+    var y=ts.indexOf('yeni')>-1,k=ts.some(function(w){return /^(musteri|alacakli|kisi)/.test(w)}),e=ts.some(function(w){return /^(ekle|kaydet)/.test(w)});
+    return k&&(y||e);
+  }
+  function parseNewPerson(src){
+    var rw=String(src).split(/\s+/).filter(Boolean),j=-1,type='musteri';
+    for(var i=0;i<rw.length;i++){var n=nrm(rw[i]).replace(/[^a-z]/g,'');if(/^(musteri|alacakli|kisi)/.test(n)){j=i;if(/^alacakli/.test(n))type='borc';break}}
+    if(j<0)return null;
+    function clean(ws){return ws.map(function(w){return w.replace(/['’`].*$/,'').replace(/[.,!?;:]+$/,'')}).filter(function(w){var n=nrm(w).replace(/[^a-z0-9]/g,'');return n&&!NEW_STOP.test(n)})}
+    var name=clean(rw.slice(j+1));if(!name.length)name=clean(rw.slice(0,j));
+    if(!name.length)return null;
+    return{name:name.join(' ').toLocaleUpperCase('tr-TR'),type:type};
+  }
+  function openNew(np){
+    pendNew=np;pendSrc='';pendGrid(false);
+    $('vQ').textContent=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' eklensin mi?';
+    $('vPend').hidden=false;$('vPend').scrollIntoView({block:'nearest'});
+  }
+  function findSame(name){var n=nrm(name).replace(/[^a-z0-9]/g,'');return people.find(function(p){return nrm(p.name).replace(/[^a-z0-9]/g,'')===n})}
+  async function saveNew(){
+    var np=pendNew;if(!np)return false;
+    var ok=await guarded(function(){return db.collection('people').add({name:np.name,phone:'',type:np.type,ts:Date.now()})});
+    if(!ok)return false;
+    closePending();$('vText').value='';vmsg(np.name+' '+(np.type==='musteri'?'müşterilere':'borçlarıma')+' eklendi.','ok');
+    return true;
+  }
+  /* yazarak da yeni kişi ve soru */
+  function typedSpecial(src,ts,am){
+    if(!am&&isNewPerson(ts)){
+      var np=parseNewPerson(src);
+      if(!np){vmsg('Yeni kişinin adını anlayamadım.','err');return true}
+      var same=findSame(np.name);if(same){vmsg(same.name+' zaten kayıtlı.','err');return true}
+      openNew(np);vmsg('Onaylıyorsanız Onayla\'ya basın.');return true;
+    }
+    if(!am&&isQuestion(ts)&&answerQuery(ts))return true;
+    return false;
+  }
   function pendPerson(){var id=$('vPerson').value;return people.find(function(p){return p.id===id})}
   function setPendLabels(){
     var p=pendPerson(),L=labels(p?p.type:'musteri'),k=$('vKind');
@@ -645,7 +685,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     $('vQ').textContent=(p&&amt&&kind)?(p.name+' hesabına '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazılsın mı?'):'Eksik bilgileri seçin, sonra Onayla\'ya basın:';
   }
   function openPending(src,cands,amt,kind){
-    pendSrc=src;
+    pendSrc=src;pendNew=null;pendGrid(true);
     var list=cands.length?cands:people.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'tr')});
     $('vPerson').innerHTML=(cands.length===1?'':'<option value="">— kişi seçin —</option>')+list.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.type==='borc'?' (borçlarım)':'')+'</option>'}).join('');
     $('vAmt').value=amt?String(amt).replace('.',','):'';
@@ -653,7 +693,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     $('vPend').hidden=false;setPendLabels();
     $('vPend').scrollIntoView({block:'nearest'});
   }
-  function closePending(){$('vPend').hidden=true;pendSrc=''}
+  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendGrid(true)}
   function runCommand(src){
     src=String(src||'').trim();if(!src)return;
     var ts=toks(src);
@@ -666,12 +706,14 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     if(!loaded.p){vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
     var am=findAmount(ts),skip={};
     if(am)am.used.forEach(function(i){skip[i]=1});
+    if(typedSpecial(src,ts,am))return;
     var pr=findPerson(ts,skip);
     var p=pr.one,kind=p?findKind(ts,p.type):null;
     vmsg('Duyulan: "'+src+'"'+(!p?(pr.many.length?' — birden fazla kişi uyuyor.':' — isim bulunamadı.'):!am?' — tutar anlaşılamadı.':!kind?' — eklensin mi düşülsün mü belli değil.':''),(p&&am&&kind)?'':'err');
     openPending(src,p?[p]:pr.many,am&&am.amt,kind);
   }
   function pendSave(){
+    if(pendNew)return saveNew();
     var p=pendPerson();if(!p){vmsg('Kişi seçin.','err');return}
     var amt=parseAmt($('vAmt').value);if(!amt){vmsg('Geçerli bir tutar yazın.','err');$('vAmt').focus();return}
     var kind=$('vKind').value;if(!kind){vmsg('İşlemi seçin (ekle ya da düş).','err');return}
@@ -688,12 +730,32 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   var dict=null,wsr=null,engine=null,micOn=false,phase='idle',heard='',deb=null,silT=null,confT=null,muteUntil=0;
   function micDraw(){var b=$('micBtn');b.classList.toggle('on',micOn);b.setAttribute('aria-label',micOn?'Dinlemeyi bitir':'Sesli komut');b.title=micOn?'Durdurmak için dokunun':'Sesli komut'}
   function clearT(){clearTimeout(deb);clearTimeout(silT);clearTimeout(confT)}
+  /* kendi sesinin yankısı: Sekreter'in az önce söylediği cümlenin kelimeleri */
+  var saidToks=[],saidEnd=0;
+  function isEcho(t){
+    if(Date.now()-saidEnd>4000||!saidToks.length)return false;
+    var ts=toks(t);if(!ts.length)return false;
+    var hit=ts.filter(function(w){return saidToks.indexOf(w)>-1}).length;
+    return hit/ts.length>=0.6;
+  }
+  /* "bip": uyandırma kelimesi duyulunca */
+  var actx=null;
+  function primeAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}}
+  document.addEventListener('click',function(){primeAudio()},{capture:true,once:true});
+  function beep(){
+    try{primeAudio();if(!actx)return;var t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();
+      o.type='sine';o.frequency.setValueAtTime(880,t);o.frequency.setValueAtTime(1320,t+0.08);
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);
+      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+0.2);
+    }catch(e){}
+  }
   function say(t){
     return new Promise(function(res){
       var ss=window.speechSynthesis,done=false;
-      function fin(){if(done)return;done=true;muteUntil=Date.now()+1500;res()}
+      function fin(){if(done)return;done=true;muteUntil=Date.now()+250;saidEnd=Date.now();res()}
       if(!ss||!window.SpeechSynthesisUtterance){muteUntil=Date.now()+300;return res()}
       try{
+        saidToks=toks(t);saidEnd=Date.now()+600000;
         var u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.rate=1.05;
         var v=(ss.getVoices()||[]).find(function(v){return /^tr/i.test(v.lang)});if(v)u.voice=v;
         u.onend=fin;u.onerror=fin;muteUntil=Date.now()+60000;
@@ -734,8 +796,9 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     return null;
   }
   var wakeT=null;
+  var beepAt=0;
   function wakeUp(rest){
-    phase='cmd';heard='';closePending();clearTimeout(wakeT);
+    if(Date.now()-beepAt>3000)beep();beepAt=0;phase='cmd';heard='';closePending();clearTimeout(wakeT);
     rest=String(rest||'').trim();
     if(rest){$('vText').value=rest;vmsg('Dinliyorum…','ok');clearTimeout(silT);silT=setTimeout(giveUp,8000);return}
     var hi=GREET[Math.floor(Math.random()*GREET.length)];
@@ -745,12 +808,12 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   }
   function onPart(t){
     t=String(t||'').trim();
-    if(!t||Date.now()<muteUntil)return;
+    if(!t||Date.now()<muteUntil||isEcho(t))return;
     if(phase==='wake'){
       $('vText').value=t; /* ne duyulduğu ekranda görünsün */
       var r=afterWake(t);if(r==null)return;
       /* uyandırma kelimesi duyuldu: cümle devam ediyorsa bekle, bitmişse selam ver */
-      phase='waking';clearTimeout(wakeT);
+      phase='waking';clearTimeout(wakeT);beep();beepAt=Date.now();
       wakeT=setTimeout(function(){if(phase==='waking')wakeUp('')},1200);
       return;
     }
@@ -760,7 +823,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     clearTimeout(deb);$('vText').value=(heard+' '+t).trim();
   }
   function onFin(t){
-    t=String(t||'').trim();if(!t||Date.now()<muteUntil)return;
+    t=String(t||'').trim();if(!t||Date.now()<muteUntil||isEcho(t))return;
     if(phase==='wake'||phase==='waking'){
       var rest=afterWake(t);
       if(rest==null){if(phase==='wake'){$('vText').value=t;return}rest=t}
@@ -821,6 +884,21 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     if(phase!=='cmd')return;
     if(!db||!loaded.p){toWake();vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
     var ts=toks(heard),am=findAmount(ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});
+    if(!am&&isNewPerson(ts)){
+      var np=parseNewPerson(heard);clearTimeout(silT);
+      if(!np){toWake();vmsg('Yeni kişinin adını anlayamadım.','err');say('Yeni kişinin adını anlayamadım.');return}
+      var same=findSame(np.name);
+      if(same){toWake();vmsg(same.name+' zaten kayıtlı.','err');say(same.name+' zaten kayıtlı.');return}
+      phase='confirm';openNew(np);
+      var qn=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' ekliyorum. Onaylıyor musun?';
+      vmsg('Onaylıyorsanız "onaylıyorum" deyin.');
+      say(qn).then(function(){
+        if(phase!=='confirm')return;
+        vmsg('Dinliyorum: "onaylıyorum" ya da "vazgeç" deyin.');
+        confT=setTimeout(function(){if(phase==='confirm'){toWake();vmsg('Cevap gelmedi. Onaylamak için Onayla\'ya basın.','err')}},20000);
+      });
+      return;
+    }
     if(!am&&isQuestion(ts)){
       var h=heard;toWake();
       if(answerQuery(ts))return;
@@ -848,6 +926,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   async function doYes(){
     if(phase!=='confirm')return;
     toWake();
+    if(pendNew){var nm=pendNew.name,ok=await pendSave();if(ok)say(nm+' eklendi.');return}
     var before=lastVoice;await pendSave();
     if(lastVoice&&lastVoice!==before)say('Kaydedildi.');
   }
@@ -886,7 +965,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   /* dinlemeyi başlat: tarayıcı kuralı gereği bir dokunuşun içinden çağrılmalı */
   var autoTry=false;
   function startListening(auto){
-    if(micOn)return;autoTry=!!auto;
+    if(micOn)return;if(!auto)primeAudio();autoTry=!!auto;
     try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}
     if(dict){
       engine='d';var pr=dict.start({language:'tr'});begin();
