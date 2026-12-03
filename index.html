@@ -843,7 +843,9 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     if(hit(PLUS_P,PLUS_X))return'borc';
     return null;
   }
-  function vmsg(t,c){var m=$('vMsg');m.className='vmsg'+(c?' '+c:'');m.textContent=t;if(t&&t!==WAKE_MSG&&!/^Sekreter durduruldu/.test(t))msgAt=Date.now()}
+  function vmsg(t,c){var m=$('vMsg');m.className='vmsg'+(c?' '+c:'');m.textContent=t;if(t&&t!==WAKE_MSG&&!MIC_MSG.test(t))msgAt=Date.now()}
+  /* mikrofonun açılıp kapanmasıyla ilgili bilgiler paneli açmaz; alttaki şerit gösterir */
+  var MIC_MSG=/^(Sekreter durdu|Sekreter durduruldu|Mikrofon|Tarayıcı mikrofonu|Dinleme başlamadı|Bu ekranda mikrofon)/,micWhy='';
   var lastVoice=null;
   function showUndo(text){
     var m=$('vMsg');m.className='vmsg ok';m.textContent=text+' ';msgAt=Date.now();
@@ -1400,7 +1402,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     if(micOn)keepAwake(true);
     else if(wantMic&&!manualOff&&!tapDead)startListening(true);
   });
-  function begin(){muteUntil=0;phase='wake';heard='';micOn=true;wantMic=true;keepAwake(true);micDraw();hideTap();$('vText').value='';vmsg(WAKE_MSG,'ok')}
+  function begin(){micWhy='';muteUntil=0;phase='wake';heard='';micOn=true;wantMic=true;keepAwake(true);micDraw();hideTap();$('vText').value='';vmsg(WAKE_MSG,'ok')}
   /* dinlemeyi başlat: tarayıcı kuralı gereği bir dokunuşun içinden çağrılmalı */
   var autoTry=false;
   function startListening(auto){
@@ -1444,6 +1446,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       dict.onPartial(function(e){onPart(e.text)});
       dict.onFinal(function(e){onFin(e.text)});
       dict.onState(function(e){if(e.state==='idle'&&engine==='d'){engine=null;micOn=false;micDraw();clearT();phase='idle';
+        micWhy={hidden:'sayfa arka plana geçti',viewer_stopped:'Durdur\'a basıldı',time_limit:'60 dakika doldu',upstream_error:'ses servisi hata verdi',rate_limited:'mikrofon başka yerde kullanılıyor',not_granted:'mikrofon izni kapalı',unavailable:'dikte kullanılamıyor',dismissed:'izin sorusu kapatıldı'}[e.reason]||(e.reason?'sebep: '+e.reason:'');
         if(e.reason==='not_granted'){vmsg('Mikrofon izni kapalı. Komutu yazabilirsiniz.','err');hideTap(true)}
         else if(!manualOff){vmsg('Sekreter durdu. Tekrar başlatmak için ekrana dokunun.','err');showTap()}}});
       showTap();
@@ -1470,11 +1473,11 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   function syncVoice(){
     var act=phase==='cmd'||phase==='waking'||phase==='confirm';
     var st=!micOn?'off':act?'act':'on';
-    var txt=!micOn?'<b>Sekreter kapalı.</b> Başlatmak için ekrana dokunun.'
+    var txt=!micOn?(micWhy?'<b>Sekreter durdu</b> ('+esc(micWhy)+'). Başlatmak için ekrana dokunun.':'<b>Sekreter kapalı.</b> Başlatmak için ekrana dokunun.')
       :phase==='confirm'?'<b>Onay bekliyor:</b> “onaylıyorum” ya da “vazgeç” deyin'
       :act?'<b>Sizi dinliyorum…</b>'
       :'<b>Dinliyor.</b> Komut için “Hey Sekreter” deyin';
-    var s=$('strip');if(s.dataset.st!==st+phase){s.dataset.st=st+phase;s.className='strip'+(st==='off'?'':' '+st);$('stripT').innerHTML=txt}
+    var s=$('strip');if(s.dataset.st!==st+phase+micWhy){s.dataset.st=st+phase+micWhy;s.className='strip'+(st==='off'?'':' '+st);$('stripT').innerHTML=txt}
     var m=$('micBtn');m.classList.toggle('on',st==='on');m.classList.toggle('act',st==='act');
     var vs=$('vState');vs.className='vstate'+(st==='off'?'':' '+st);vs.textContent=st==='off'?'Mikrofon kapalı':phase==='confirm'?'Onay bekliyor':act?'Dinliyorum':'Hey Sekreter bekleniyor';
     var pend=!$('vPend').hidden;
