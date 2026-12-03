@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="tr"><head><meta charset=utf8><title>Sekreter</title><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html><html lang="tr"><head><meta charset=utf8><title>Veresiye Defteri</title><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
@@ -179,35 +179,97 @@ td.r,th.r{text-align:right}
 <button class="tapstart" id="tapStart" type="button" hidden>🎤 Sekreteri başlatmak için ekrana dokunun</button>
 <div class="toast" id="toast" hidden></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+#lg{position:fixed;inset:0;z-index:99999;background:#0e6b5b;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif}
+#lg .bx{background:#fff;color:#16202a;border-radius:18px;padding:26px 22px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.35);text-align:center}
+#lg h2{margin:0 0 6px;font-size:22px}#lg p{margin:0 0 18px;font-size:14px;color:#5b6a78}
+#lg button{width:100%;padding:14px;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:10px}
+#lg .pri{background:#0e6b5b;color:#fff;border:0}#lg .sec{background:#fff;color:#0e6b5b;border:2px solid #0e6b5b}
+#lg .gg{background:#fff;color:#16202a;border:1px solid #c7ced5;display:flex;align-items:center;justify-content:center;gap:10px}
+#lg .lnk{background:none;border:0;color:#5b6a78;font-weight:600;font-size:14px;padding:8px}
+#lg .msg{min-height:20px;font-size:14px;color:#c0392b;margin-top:4px}
+#lgUser{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted,#5b6a78);margin:4px 0 8px;flex-wrap:wrap}
+#lgUser button{border:1px solid var(--line,#dce3e9);background:var(--surface,#fff);color:inherit;border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer}
+</style>
 <script>
-/* GitHub sürümü: kayıtlar bu cihazın tarayıcısında (localStorage) tutulur */
+/* GitHub sürümü: Gmail ile giriş, kayıtlar Firebase'de (her cihazda aynı) */
 (function(){
-  var KEY='veresiye_defteri_v1',subs={people:[],entries:[]};
-  function load(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.people&&d.entries)return d}catch(e){}return{people:{},entries:{}}}
-  var D=load();
-  function save(){localStorage.setItem(KEY,JSON.stringify(D))}
-  function snap(c){var o=D[c]||{};return{docs:Object.keys(o).map(function(id){var v=o[id];return{id:id,data:function(){return Object.assign({},v)}}}),metadata:{fromCache:false,hasPendingWrites:false}}}
-  function emit(c){subs[c].forEach(function(f){try{f(snap(c))}catch(e){console.error(e)}})}
-  function nid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,10)}
-  function coll(c){if(!D[c])D[c]={};if(!subs[c])subs[c]=[];return{
-    add:function(d){var id=nid();D[c][id]=Object.assign({},d);save();setTimeout(function(){emit(c)},0);return Promise.resolve({id:id})},
-    onSnapshot:function(cb){subs[c].push(cb);setTimeout(function(){cb(snap(c))},0);return function(){subs[c]=subs[c].filter(function(f){return f!==cb})}}
-  }}
-  function doc(path){var a=path.split('/'),c=a[0],id=a[1];coll(c);return{
-    set:function(d){D[c][id]=Object.assign({},d);save();setTimeout(function(){emit(c)},0);return Promise.resolve()},
-    update:function(d){if(!D[c][id])return Promise.reject(new Error('yok'));Object.assign(D[c][id],d);save();setTimeout(function(){emit(c)},0);return Promise.resolve()},
-    delete:function(){delete D[c][id];save();setTimeout(function(){emit(c)},0);return Promise.resolve()}
-  }}
-  window.addEventListener('storage',function(e){if(e.key===KEY){D=load();emit('people');emit('entries')}});
-  window.__localDb={
-    replaceAll:function(obj){var nd={people:{},entries:{}};
-      (obj.people||[]).forEach(function(p){var c=Object.assign({},p),id=c.id;delete c.id;if(id)nd.people[id]=c});
-      (obj.entries||[]).forEach(function(e){var c=Object.assign({},e),id=c.id;delete c.id;if(id)nd.entries[id]=c});
-      D=nd;save();emit('people');emit('entries')},
-    count:function(){return{p:Object.keys(D.people).length,e:Object.keys(D.entries).length}}
+  var cfg={apiKey:"AIzaSyDC-4NoJrwS4Au9L8-XjhT8y3cPCr-Et8E",authDomain:"cuzdanim-12c1e.firebaseapp.com",projectId:"cuzdanim-12c1e",storageBucket:"cuzdanim-12c1e.firebasestorage.app",messagingSenderId:"350132607244",appId:"1:350132607244:web:fcf1615584d9eaea975129"};
+  var auth=null,fs=null,res,userP=new Promise(function(r){res=r}),user=null;
+  try{firebase.initializeApp(cfg);auth=firebase.auth();fs=firebase.firestore();auth.languageCode='tr'}catch(e){console.error(e)}
+  var G='<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+  var box=null;
+  function hata(e){var c=(e&&e.code)||'';
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return '';
+    if(c==='auth/unauthorized-domain')return 'Bu site Firebase\'de izinli değil (Authorized domains).';
+    if(c==='auth/operation-not-allowed')return 'Firebase\'de Google ile giriş açık değil.';
+    if(c==='auth/network-request-failed')return 'İnternet bağlantısı yok.';
+    return 'Giriş yapılamadı ('+(c||'hata')+').'}
+  function google(M){
+    M.textContent='';
+    var p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
+    auth.signInWithPopup(p).catch(function(e){
+      var c=e&&e.code;
+      if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment')return auth.signInWithRedirect(p).catch(function(e2){M.textContent=hata(e2)});
+      M.textContent=hata(e);
+    });
+  }
+  function screen(kind){
+    if(!box){box=document.createElement('div');box.id='lg';document.body.appendChild(box)}
+    if(!kind){
+      box.innerHTML='<div class="bx"><div style="font-size:40px">📒</div><h2>Veresiye Defteri</h2><p>Sekreter · Kayıtlarınız tüm cihazlarınızda aynı</p>'
+        +'<button class="pri" id="lgNew">Kayıt ol</button><button class="sec" id="lgOld">Zaten kullanıcıyım</button><div class="msg" id="lgM"></div></div>';
+      box.querySelector('#lgNew').onclick=function(){screen('new')};
+      box.querySelector('#lgOld').onclick=function(){screen('old')};
+    }else{
+      box.innerHTML='<div class="bx"><h2>'+(kind==='new'?'Kayıt ol':'Giriş yap')+'</h2><p>'+(kind==='new'?'Gmail hesabınızla bir kerede kayıt olun.':'Daha önce kullandığınız Gmail hesabıyla girin.')+'</p>'
+        +'<button class="gg" id="lgG">'+G+'<span>Gmail ile bağlan</span></button><button class="lnk" id="lgB">← Geri</button><div class="msg" id="lgM"></div></div>';
+      var M=box.querySelector('#lgM');
+      box.querySelector('#lgG').onclick=function(){google(M)};
+      box.querySelector('#lgB').onclick=function(){screen()};
+    }
+    if(!auth)box.querySelector('#lgM').textContent='Giriş sistemi yüklenemedi. İnternet bağlantısını kontrol edip sayfayı yenileyin.';
+  }
+  function hide(){if(box){box.remove();box=null}}
+  function showUser(u){
+    var h=document.querySelector('h1');if(!h||document.getElementById('lgUser'))return;
+    var d=document.createElement('div');d.id='lgUser';
+    d.innerHTML='<span>👤 '+String(u.email||u.displayName||'').replace(/[<>&]/g,'')+'</span><button type="button" id="lgOut">Çıkış</button>';
+    h.insertAdjacentElement('afterend',d);
+    d.querySelector('#lgOut').onclick=function(){if(confirm('Çıkış yapılsın mı? Kayıtlarınız hesabınızda kalır, tekrar girince geri gelir.'))auth.signOut().then(function(){location.reload()})};
+  }
+  function start(){
+    if(!auth){screen();return}
+    auth.getRedirectResult().catch(function(e){var m=hata(e);if(m){screen();box.querySelector('#lgM').textContent=m}});
+    auth.onAuthStateChanged(function(u){
+      if(u){user=u;hide();showUser(u);res(u)}
+      else screen();
+    });
+  }
+  if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
+
+  function base(){return 'veresiye/'+user.uid+'/'}
+  var db={
+    collection:function(c){var r=fs.collection(base()+c);return{
+      add:function(d){return r.add(d)},
+      onSnapshot:function(cb,err){return r.onSnapshot({includeMetadataChanges:true},cb,err)}
+    }},
+    doc:function(p){return fs.doc(base()+p)}
   };
-  var db={collection:coll,doc:doc};
-  window.claude={use:function(n){return Promise.resolve(n==='db'?db:null)}};
+  window.__localDb={
+    replaceAll:async function(obj){
+      var ops=[];
+      for(var c of ['people','entries']){var s=await fs.collection(base()+c).get();s.forEach(function(d){ops.push(['d',d.ref])})}
+      (obj.people||[]).forEach(function(p){var x=Object.assign({},p),id=x.id;delete x.id;if(id)ops.push(['s',fs.doc(base()+'people/'+id),x])});
+      (obj.entries||[]).forEach(function(e){var x=Object.assign({},e),id=x.id;delete x.id;if(id)ops.push(['s',fs.doc(base()+'entries/'+id),x])});
+      for(var i=0;i<ops.length;i+=400){var b=fs.batch();ops.slice(i,i+400).forEach(function(o){if(o[0]==='d')b.delete(o[1]);else b.set(o[1],o[2])});await b.commit()}
+    },
+    count:function(){return{p:window.__cnt?window.__cnt().p:0,e:window.__cnt?window.__cnt().e:0}}
+  };
+  window.claude={use:function(n){if(n!=='db')return Promise.resolve(null);return userP.then(function(){return fs?db:null})}};
 })();
 </script>
 <script>
@@ -407,6 +469,7 @@ td.r,th.r{text-align:right}
   });
 
   /* ---------- GitHub sürümü: yedek indir / yükle ---------- */
+  window.__cnt=function(){return{p:people.length,e:entries.length}};
   (function(){
     $('bkDown').addEventListener('click',function(){
       var b=new Blob([buildJson()],{type:'application/json'}),a=document.createElement('a');
@@ -416,12 +479,15 @@ td.r,th.r{text-align:right}
     });
     $('bkUpBtn').addEventListener('click',function(){$('bkPaste').hidden=!$('bkPaste').hidden});
     $('bkPick').addEventListener('click',function(){$('bkFile').click()});
-    function apply(txt){
+    async function apply(txt){
       var o;try{o=JSON.parse(txt)}catch(e){$('copyMsg').textContent='Yedek okunamadı: metin eksik ya da bozuk.';return}
       if(!o||!Array.isArray(o.people)||!Array.isArray(o.entries)){$('copyMsg').textContent='Bu bir veresiye yedeği değil.';return}
+      if(!db){$('copyMsg').textContent='Önce giriş yapın.';return}
       var c=window.__localDb.count();
-      if(c.p&&!confirm('Bu cihazdaki '+c.p+' kişi ve '+c.e+' hareket silinip yedekteki '+o.people.length+' kişi ve '+o.entries.length+' hareket yüklenecek. Devam edilsin mi?'))return;
-      window.__localDb.replaceAll(o);$('bkPaste').hidden=true;$('bkText').value='';
+      if(c.p&&!confirm('Hesabınızdaki '+c.p+' kişi ve '+c.e+' hareket silinip yedekteki '+o.people.length+' kişi ve '+o.entries.length+' hareket yüklenecek. Devam edilsin mi?'))return;
+      $('copyMsg').textContent='Yükleniyor…';
+      try{await window.__localDb.replaceAll(o)}catch(e){$('copyMsg').textContent='Yüklenemedi: '+((e&&e.code)||e)+'. Firebase kurallarını kontrol edin.';return}
+      $('bkPaste').hidden=true;$('bkText').value='';
       $('copyMsg').textContent='Yedek yüklendi: '+o.people.length+' kişi, '+o.entries.length+' hareket.';
     }
     $('bkLoad').addEventListener('click',function(){apply($('bkText').value)});
@@ -744,11 +810,12 @@ td.r,th.r{text-align:right}
   function toList(s){return s.docs.map(function(d){var o=Object.assign({},d.data());o.id=d.id;return o})}
 
   bind();render();
-  var timer=setTimeout(function(){failed=true;renderSync()},10000);
+  var timer=null;
   function onErr(){clearTimeout(timer);failed=true;render()}
   (async function(){
     try{db=window.claude&&await window.claude.use('db')}catch(e){db=null}
     if(!db){clearTimeout(timer);render();return}
+    clearTimeout(timer);timer=setTimeout(function(){failed=true;renderSync()},15000);
     db.collection('people').onSnapshot(function(s){people=toList(s);loaded.p=true;snapMeta(s);if(!s.metadata.fromCache){clearTimeout(timer);failed=false}render()},onErr);
     db.collection('entries').onSnapshot(function(s){entries=toList(s);loaded.e=true;snapMeta(s);if(!s.metadata.fromCache){clearTimeout(timer);failed=false}render()},onErr);
   })();

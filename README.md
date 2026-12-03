@@ -2,7 +2,6 @@
 
 Dükkan için veresiye ve borç defteri. Sesli komut destekler ("Hey Sekreter").
 
-- Sayfa: `index.html` (GitHub Pages ile açılır)
-- Kayıtlar sadece kullanılan cihazın tarayıcısında tutulur; bu depoda müşteri bilgisi yoktur.
-- Düzenli olarak **Yedek indir** ile yedek alın. Başka cihaza geçerken **Yedek yükle** kullanın.
+- Giriş: "Kayıt ol" / "Zaten kullanıcıyım" → Gmail ile bağlan (Firebase Authentication).
+- Kayıtlar Firebase Firestore'da, her kullanıcının kendi alanında tutulur: `veresiye/{uid}/people`, `veresiye/{uid}/entries`. Bu depoda müşteri bilgisi yoktur.
 - Sesli komut için telefonda Chrome kullanın.
