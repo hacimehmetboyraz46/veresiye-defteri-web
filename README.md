@@ -1,6 +1,16 @@
 # Veresiye Defteri (Sekreter)
 
-Dükkan için veresiye ve borç defteri. Sesli komut destekler ("Hey Sekreter").
+Elektrikli el aletleri dükkânı için veresiye ve borç defteri. Telefonda eller serbest, sesle kullanılır ("Hey Sekreter").
+
+**Canlı site:** https://hacimehmetboyraz46.github.io/veresiye-defteri-web/ (GitHub Pages, `main` dalı). Depo adını değiştirirseniz bu adres de değişir.
+
+## Neler yapar
+- Müşterilere veresiye yazma ve tahsilat, kendi borçlarım (alacaklılar), kişi başı hareket geçmişi.
+- Sesle: veresiye ekleme/düşme, sesli onay ("onaylıyorum" / "vazgeç"), borç ve toplam sorma, yeni kişi, son işlemi geri alma, "dükkandan ayrılıyorum" hatırlatmaları.
+- Rapor: toplam alacak/borç, bu ay, en çok alacaklı müşteriler, uzun süredir ödemeyenler, Excel ve yedek.
+- Her gece `yedekler` deposundaki Yedek Robotu hem bu depoyu hem Firebase'deki veresiye kayıtlarını yedekleyip mail atar.
+
+## Giriş ve veri
 
 - Giriş: "Kayıt ol" / "Zaten kullanıcıyım" → Gmail ile bağlan (Firebase Authentication).
 - Kayıtlar Firebase Firestore'da, her kullanıcının kendi alanında tutulur: `veresiye/{uid}/people`, `veresiye/{uid}/entries`. Bu depoda müşteri bilgisi yoktur.
