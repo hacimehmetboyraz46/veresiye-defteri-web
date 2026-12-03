@@ -51,4 +51,13 @@
   };
   /* uygulama önce bu sahte katmana bakar; mikrofon (dictation) için window.claude'a dokunulmaz */
   window.__demoDb=db;
+  /* önizlemede yapay zeka: Claude, sayfanın 'sample' yeteneğiyle (anahtar gerekmez). Hızlı olsun diye 'quick' seviyesi. */
+  (function bagla(n){
+    if(!(window.claude&&window.claude.use)){if((n||0)<20)setTimeout(function(){bagla((n||0)+1)},250);return}
+    window.claude.use('sample').then(function(s){
+      if(!s)return;
+      window.__aiAsk=function(prompt){return s.json(prompt,{modelTier:'quick',cache:false})};
+      window.dispatchEvent(new Event('ai-hazir'));
+    }).catch(function(){});
+  })();
 })();

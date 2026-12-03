@@ -284,7 +284,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
 <div class="scrim" id="vScrim" hidden></div>
 <div class="sheet" id="vSheet" hidden role="dialog" aria-label="Sekreter"><div class="in">
   <div class="grab"></div>
-  <div class="shead"><span class="vstate" id="vState">Kapalı</span><button class="x" id="vClose" type="button" aria-label="Kapat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="shead"><span style="display:flex;gap:8px;flex-wrap:wrap"><span class="vstate" id="vState">Kapalı</span><span class="vstate on" id="vAI" hidden>Yapay zeka</span></span><button class="x" id="vClose" type="button" aria-label="Kapat"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <textarea id="vText" rows="2" placeholder="“Hey Sekreter” deyin ya da buraya yazın" autocomplete="off" enterkeyhint="go"></textarea>
   <div class="vmsg" id="vMsg"></div>
   <div class="vpend" id="vPend" hidden>
@@ -947,7 +947,142 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     $('vPend').hidden=false;setPendLabels();
     $('vPend').scrollIntoView({block:'nearest'});
   }
-  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendUndo=null;pendGrid(true)}
+  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendUndo=null;pendAI=null;pendGrid(true)}
+  /* ---------- Yapay zeka asistanı ----------
+     Konuşma metni ve defterin özeti yapay zekaya gider; yapay zeka yalnızca ne yapılacağını ÖNERİR (JSON).
+     Kaydetmeden önce program yine sesli onay ister. Yapay zeka yoksa ya da cevap vermezse kurallı çözümleyici çalışır.
+     Sağlayıcı: window.__aiAsk(prompt) -> Promise<{islemler, soru, cevap}> (önizlemede Claude, canlıda sunucu fonksiyonu). */
+  var pendAI=null,aiBusy=false,aiAwait=false,aiTurns=[],aiSrc='';
+  function aiOn(){return typeof window.__aiAsk==='function'&&!window.__aiSkip}
+  function aiPrompt(){
+    var b=balances(),L=lastInfo(),pm={};people.forEach(function(p){pm[p.id]=p});
+    var d=new Date(),gun=d.toLocaleDateString('tr-TR',{weekday:'long'});
+    var kis=people.map(function(p){var li=L[p.id]||{};return [p.id,p.name,p.type==='musteri'?'müşteri':'alacaklı',String(Math.round((b[p.id]||0)*100)/100),li.any||'-',li.pay||'-'].join(' | ')}).join('\n');
+    var son=entries.slice().sort(function(x,y){return (y.ts||0)-(x.ts||0)}).slice(0,30).map(function(e){var p=pm[e.personId];if(!p)return'';
+      var w=p.type==='musteri'?(e.kind==='borc'?'veresiye':'tahsilat'):(e.kind==='borc'?'borç':'ödeme');
+      return e.date+' | '+p.name+' | '+w+' | '+e.amount+(e.note&&!/^Sesli/.test(e.note)?' | '+e.note:'')}).filter(Boolean).join('\n');
+    var t=totals();
+    var konusma=aiTurns.map(function(x){return (x.role==='user'?'Kullanıcı: ':'Asistan: ')+x.content}).join('\n');
+    return [
+'Sen bir elektrikli el aletleri dükkânının veresiye defterini yöneten sesli asistansın, adın "Sekreter". Dükkân sahibinin konuşması telefonun ses tanımasıyla yazıya döküldü; isimlerde ve sayılarda yazım hataları olabilir. "Hey Sekreter" gibi uyandırma sözlerini yok say.',
+'Görevin: ne istediğini anlayıp YALNIZCA aşağıdaki biçimde tek bir JSON nesnesi yazmak. JSON dışında hiçbir şey yazma.',
+'',
+'Bugün: '+today()+' '+gun+'.',
+'',
+'KİŞİLER (id | ad | tür | bakiye TL | son işlem | son ödeme):',kis||'(kayıt yok)',
+'Müşteri: bana veresiye borcu olan kişi; bakiyesi pozitifse bana borçlu. Alacaklı: benim borçlu olduğum kişi; bakiyesi pozitifse ben ona borçluyum.',
+'Toplam alacağım '+Math.round(t.al)+' TL, toplam borcum '+Math.round(t.bo)+' TL.',
+'',
+'SON HAREKETLER (tarih | kişi | tür | tutar | not):',son||'(yok)',
+'',
+'KONUŞMA:',konusma,
+'',
+'JSON biçimi:',
+'{"islemler":[{"islem":"ekle"|"dus"|"yeni_kisi","kisi_id":"listedeki id ya da null","ad":"kişinin adı","tip":"musteri"|"alacakli","tutar":sayı,"tarih":"YYYY-AA-GG","not":"kısa not ya da boş"}],"soru":"eksik bilgi için kısa soru ya da null","cevap":"bilgi sorusuna kısa cevap ya da null"}',
+'',
+'Kurallar:',
+'- "ekle": müşteriye veresiye yazmak ya da alacaklıya borcumu artırmak. "dus": müşteriden tahsilat almak ya da alacaklıya ödeme yapmak.',
+'- Kişiyi listeden seç ve kisi_id\'yi tam yaz; ses tanıma hatalarını hoş gör. Birden fazla kişi uyuyorsa ya da tutar belli değilse işlem yazma, "soru" ile sor.',
+'- Listede olmayan biri için işlem isteniyorsa ve adı açıkça söylendiyse önce "yeni_kisi" yaz, sonra işlemi aynı "ad" ile ve kisi_id null olarak yaz. Sadece "yeni müşteri X" denirse yalnızca yeni_kisi yaz.',
+'- Tarih söylenmediyse bugünü yaz; "dün", "geçen cuma" gibi ifadeleri tarihe çevir.',
+'- Sayıları rakama çevir ("iki bin beş yüz" = 2500). Ne için olduğu söylendiyse (matkap, tamir...) kısa not yaz.',
+'- Bilgi sorularında (kimin borcu ne kadar, toplam, en çok borcu olan, en son kim ödedi...) islemler boş, cevap dolu olsun. Cevap sesli okunacak: kısa olsun (en fazla 3 cümle), tutarları "12.200 lira" gibi yaz.',
+'- Kayıt silme ya da düzeltme istenirse işlem yazma; cevapta bunun ekrandan yapıldığını söyle.'
+    ].join('\n');
+  }
+  function aiCheck(r){
+    var ops=[],newNames={};
+    (r&&Array.isArray(r.islemler)?r.islemler:[]).forEach(function(o){
+      if(!o||typeof o!=='object')return;
+      var not=String(o.not||'').trim().slice(0,140),tarih=/^\d{4}-\d{2}-\d{2}$/.test(String(o.tarih||''))?String(o.tarih):today();
+      if(o.islem==='yeni_kisi'){
+        var ad=String(o.ad||'').trim().slice(0,60);if(!ad)return;
+        var same=findSame(ad);if(same)return;
+        var tip=o.tip==='alacakli'||o.tip==='borc'?'borc':'musteri';
+        newNames[nrm(ad).replace(/[^a-z0-9]/g,'')]=tip;
+        ops.push({islem:'yeni_kisi',ad:ad.toLocaleUpperCase('tr-TR'),tip:tip});return;
+      }
+      if(o.islem!=='ekle'&&o.islem!=='dus')return;
+      var amt=Math.round(Number(o.tutar)*100)/100;if(!(amt>0&&isFinite(amt)))return;
+      var p=people.find(function(x){return x.id===o.kisi_id})||(o.ad&&findSame(String(o.ad)));
+      var key=o.ad?nrm(String(o.ad)).replace(/[^a-z0-9]/g,''):'';
+      if(!p&&!(key in newNames))return;
+      ops.push({islem:o.islem,kisi:p||null,ad:p?p.name:String(o.ad).toLocaleUpperCase('tr-TR'),tip:p?p.type:newNames[key],tutar:amt,tarih:tarih,not:not});
+    });
+    return ops;
+  }
+  function aiSay(ops,forScreen){
+    return ops.map(function(o){
+      if(o.islem==='yeni_kisi')return o.ad+' adında yeni '+(o.tip==='musteri'?'müşteri':'alacaklı')+' ekliyorum';
+      var m=forScreen?money(o.tutar):spokenMoney(o.tutar),mus=o.tip==='musteri';
+      var s=o.islem==='ekle'?o.ad+' hesabına '+m+(mus?' veresiye ekliyorum':' borç ekliyorum'):o.ad+' hesabından '+m+(mus?' tahsilat düşüyorum':' ödeme düşüyorum');
+      if(o.tarih!==today())s+=', tarihi '+(days(o.tarih)===1?'dün':dateTr(o.tarih));
+      if(o.not)s+=', notu '+o.not;
+      return s;
+    }).join('. ')+'.';
+  }
+  async function applyAI(){
+    var ops=pendAI;if(!ops)return false;var src=aiSrc,last=null,ids={};
+    var ok=await guarded(async function(){
+      for(var i=0;i<ops.length;i++){var o=ops[i];
+        if(o.islem==='yeni_kisi'){var r=await db.collection('people').add({name:o.ad,phone:'',type:o.tip,ts:Date.now()});ids[o.ad]=r&&r.id;continue}
+        var pid=o.kisi?o.kisi.id:ids[o.ad];if(!pid)continue;
+        var r2=await db.collection('entries').add({personId:pid,kind:o.islem==='ekle'?'borc':'odeme',amount:o.tutar,date:o.tarih,note:o.not||('Sesli: '+src.slice(0,140)),ts:Date.now()+i});
+        last=r2&&r2.id;
+      }
+    });
+    if(!ok)return false;
+    lastVoice=last;closePending();$('vText').value='';
+    var done=aiSay(ops,true).replace(/ ekliyorum/g,' eklendi').replace(/ düşüyorum/g,' düşüldü');
+    if(last)showUndo(done);else vmsg(done,'ok');
+    return true;
+  }
+  function showAI(ops){
+    pendAI=ops;pendNew=null;pendUndo=null;pendSrc='';pendGrid(false);
+    $('vQ').textContent=aiSay(ops,true).replace(/ ekliyorum/g,' eklenecek').replace(/ düşüyorum/g,' düşülecek')+' Onaylıyor musunuz?';
+    $('vPend').hidden=false;
+  }
+  async function aiHandle(text,voice){
+    if(aiBusy)return;aiBusy=true;clearTimeout(silT);clearTimeout(deb);
+    if(!aiAwait)aiTurns=[];aiAwait=false;aiSrc=text;
+    aiTurns.push({role:'user',content:text});
+    if(voice)heard='';
+    vmsg('Düşünüyorum…');
+    var r=null;
+    try{r=await window.__aiAsk(aiPrompt())}catch(e){r=null}
+    aiBusy=false;
+    if(voice&&phase!=='cmd')return; /* bu arada iptal edildi */
+    if(!r||typeof r!=='object'){ /* yapay zeka yok: kurallı çözümleyiciyle devam (sesli onay dahil) */
+      window.__aiSkip=true;
+      try{if(voice){heard=text;phase='cmd';evalCmd();if(phase==='cmd'){clearTimeout(silT);silT=setTimeout(giveUp,8000)}}else{runCommand(text);say('Yapay zekaya ulaşılamadı. Ekrandan kontrol edin.')}}
+      finally{window.__aiSkip=false}
+      return;
+    }
+    aiTurns.push({role:'assistant',content:JSON.stringify(r)});
+    var ops=aiCheck(r);
+    if(ops.length){
+      showAI(ops);
+      if(!voice){vmsg('Onaylıyorsanız Onayla\'ya basın.');return}
+      phase='confirm';vmsg('Onaylıyorsanız "onaylıyorum" deyin.');
+      say(aiSay(ops,false)+' Onaylıyor musun?').then(function(){
+        if(phase!=='confirm')return;
+        vmsg('Dinliyorum: "onaylıyorum" ya da "vazgeç" deyin.');
+        confT=setTimeout(function(){if(phase==='confirm'){toWake();vmsg('Cevap gelmedi. Onaylamak için Onayla\'ya basın.','err')}},20000);
+      });
+      return;
+    }
+    var soru=r.soru&&String(r.soru).trim(),cevap=r.cevap&&String(r.cevap).trim();
+    if(!soru&&!cevap&&Array.isArray(r.islemler)&&r.islemler.length)soru='Bu kişiyi listede bulamadım. Adını tam olarak söyler misiniz?';
+    if(soru){
+      aiAwait=true;vmsg(soru);
+      if(voice){phase='cmd';say(soru).then(function(){if(phase==='cmd'){clearTimeout(silT);silT=setTimeout(giveUp,10000)}})}else say(soru);
+      return;
+    }
+    if(voice)toWake();
+    if(cevap){vmsg(cevap,'ok');say(cevap);return}
+    vmsg('Ne istediğinizi anlayamadım.','err');say('Anlayamadım, tekrar söyler misiniz?');
+  }
+
   function runCommand(src){
     src=String(src||'').trim();if(!src)return;
     var ts=toks(src);
@@ -958,6 +1093,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     }
     if(!db){vmsg('Senkron kapalı, komut uygulanamadı.','err');return}
     if(!loaded.p){vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
+    if(aiOn()&&!isUndo(ts)){aiHandle(src,false);return}
     var am=findAmount(ts),skip={};
     if(am)am.used.forEach(function(i){skip[i]=1});
     if(typedSpecial(src,ts,am))return;
@@ -967,6 +1103,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     openPending(src,p?[p]:pr.many,am&&am.amt,kind);
   }
   function pendSave(){
+    if(pendAI)return applyAI();
     if(pendUndo)return doUndo();
     if(pendNew)return saveNew();
     var p=pendPerson();if(!p){vmsg('Kişi seçin.','err');return}
@@ -1056,6 +1193,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   var wakeT=null;
   var beepAt=0;
   function wakeUp(rest){
+    aiTurns=[];aiAwait=false;
     if(Date.now()-beepAt>3000)beep();beepAt=0;phase='cmd';heard='';closePending();clearTimeout(wakeT);
     rest=String(rest||'').trim();
     if(rest){$('vText').value=rest;vmsg('Dinliyorum…','ok');clearTimeout(silT);silT=setTimeout(giveUp,8000);return}
@@ -1168,6 +1306,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       });
       return;
     }
+    if(aiOn()){aiHandle(heard,true);return}
     if(!am&&isNewPerson(ts)){
       var np=parseNewPerson(heard);clearTimeout(silT);
       if(!np){toWake();vmsg('Yeni kişinin adını anlayamadım.','err');say('Yeni kişinin adını anlayamadım.');return}
@@ -1210,6 +1349,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   async function doYes(){
     if(phase!=='confirm')return;
     toWake();
+    if(pendAI){var aok=await pendSave();if(aok)say('Kaydedildi.');return}
     if(pendUndo){var dn=pendUndo.done,uok=await pendSave();if(uok)say(dn);return}
     if(pendNew){var nm=pendNew.name,ok=await pendSave();if(ok)say(nm+' eklendi.');return}
     var before=lastVoice;await pendSave();
@@ -1318,7 +1458,9 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   /* ---------- Sekreter paneli ve şerit: sesli akışın durumunu her ekranda gösterir ---------- */
   var msgAt=0,pinned=false,lastPhase='',vOpen=false;
   var EX=['Kemal Usta\'ya 5000 veresiye ekle','Hasan Elektrik\'ten 1500 tahsilat aldım','Kemal Usta\'nın borcu ne kadar?','Toplam durum nedir?','Yeni müşteri Zeki Usta','Son işlemi geri al','Dükkandan ayrılıyorum'];
-  $('vEx').innerHTML=EX.map(function(t){return '<button type="button" data-ex="'+esc(t)+'"><b>Hey Sekreter,</b> '+esc(t)+'</button>'}).join('');
+  var EX_AI=['Kemal Usta dün matkap aldı, iki bin beş yüz yaz','Murat Kaya bin lira getirdi','En çok borcu olan üç kişi kim?','Cemil Kaynak en son ne zaman ödedi?','Yeni müşteri Zeki Usta, beş yüz liralık spiral aldı','Son işlemi geri al','Dükkandan ayrılıyorum'];
+  function renderEx(){var a=aiOn();$('vAI').hidden=!a;$('vEx').innerHTML=(a?EX_AI:EX).map(function(t){return '<button type="button" data-ex="'+esc(t)+'"><b>Hey Sekreter,</b> '+esc(t)+'</button>'}).join('')}
+  renderEx();window.addEventListener('ai-hazir',renderEx);
   $('vEx').addEventListener('click',function(ev){var b=ev.target.closest('[data-ex]');if(!b)return;$('vText').value=b.dataset.ex;runCommand(b.dataset.ex)});
   function vOpenSet(on){if(on===vOpen)return;vOpen=on;$('vSheet').hidden=!on;$('vScrim').hidden=!on}
   function closeV(){pinned=false;msgAt=0;if(phase==='cmd'||phase==='waking'||phase==='confirm'){toWake();vmsg(WAKE_MSG)}closePending();vOpenSet(false)}
