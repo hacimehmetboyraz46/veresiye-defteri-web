@@ -716,7 +716,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     clearT();phase='idle';
     if(engine==='d'&&dict){dict.stop().catch(function(){})}
     if(engine==='w'&&wsr){var w=wsr;wsr=null;try{w.abort()}catch(e){}}
-    engine=null;micOn=false;micDraw();showTap();
+    engine=null;micOn=false;micDraw();showTap();keepAwake(false);
   }
   /* bir iş bitince mikrofon açık kalır, yeniden "Hey Sekreter" beklenir */
   function toWake(){clearT();clearTimeout(wakeT);heard='';phase=micOn?'wake':'idle';if(micOn)$('vText').value=''}
@@ -780,10 +780,52 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
       if(isYes(ts))doYes();else if(isNo(ts))doNo();
     }
   }
+  /* ---------- Sesle sorma: "Kamber Usta'nın borcu ne kadar?", "Toplam alacağım ne kadar?" ---------- */
+  var QW=/^(ne|kadar|kac|nedir|borcu|borcum|borcun|borcumuz|borcunu|borcumu|bakiye|bakiyesi|hesabi|hesabim|hesap|durumu|durum|durumum|alacak|alacagim|alacagimiz|alacagi|veresiyesi|veresiye|toplam|net|soyle|soylermisin|soyler|misin|mi|var|yok|ver|goster|bilgi|nin|nun|in|un)$/;
+  function isQuestion(ts){
+    var n=' '+ts.join(' ')+' ';
+    return /( ne kadar | kac | nedir | bakiye| durum| soyle| toplam )/.test(n)||/ (borcu|borcum|alacagim|veresiyesi|hesabi)( |$)/.test(n)&&!/ (ekle|yaz|dus|cikar|odedim|aldim|verdim|tahsil)/.test(n);
+  }
+  function spokenMoney(v){
+    v=Math.round(Math.abs(v)*100)/100;var tl=Math.floor(v),kr=Math.round((v-tl)*100);
+    return tl+' lira'+(kr?' '+kr+' kuruş':'');
+  }
+  function totals(){
+    var b=balances(),al=0,bo=0;
+    people.forEach(function(p){var v=b[p.id]||0;if(v>0){if(p.type==='musteri')al+=v;else bo+=v}});
+    return{al:al,bo:bo};
+  }
+  function answerQuery(ts){
+    var skip={};ts.forEach(function(w,i){if(QW.test(w))skip[i]=1});
+    var pr=findPerson(ts,skip),txt;
+    if(pr.one){
+      var p=pr.one,v=balances()[p.id]||0;
+      if(p.type==='musteri')txt=v>0?p.name+' adlı müşterinin '+spokenMoney(v)+' veresiyesi var.':v<0?p.name+' '+spokenMoney(v)+' fazla ödemiş.':p.name+' adlı müşterinin borcu yok.';
+      else txt=v>0?p.name+' adlı kişiye '+spokenMoney(v)+' borcunuz var.':v<0?p.name+' adlı kişiye '+spokenMoney(v)+' fazla ödemişsiniz.':p.name+' adlı kişiye borcunuz yok.';
+      vmsg(txt,'ok');say(txt);return true;
+    }
+    if(pr.many&&pr.many.length){
+      txt='Birden fazla kişi var: '+pr.many.slice(0,3).map(function(p){return p.name}).join(', ')+'. Hangisi olduğunu tam adıyla sorun.';
+      vmsg(txt,'err');say(txt);return true;
+    }
+    var n=' '+ts.join(' ')+' ',t=totals(),A=/ alacag/.test(n),B=/ borcum/.test(n);
+    if(/ toplam| net| durum| rapor/.test(n)||A||B){
+      if(A&&!B)txt='Toplam alacağınız '+spokenMoney(t.al)+'.';
+      else if(B&&!A)txt='Toplam borcunuz '+spokenMoney(t.bo)+'.';
+      else{var net=t.al-t.bo;txt='Toplam alacağınız '+spokenMoney(t.al)+'. Toplam borcunuz '+spokenMoney(t.bo)+'. '+(net>=0?'Net olarak '+spokenMoney(net)+' alacaklısınız.':'Net olarak '+spokenMoney(net)+' borçlusunuz.')}
+      vmsg(txt,'ok');say(txt);return true;
+    }
+    return false;
+  }
   function evalCmd(){
     if(phase!=='cmd')return;
     if(!db||!loaded.p){toWake();vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
     var ts=toks(heard),am=findAmount(ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});
+    if(!am&&isQuestion(ts)){
+      var h=heard;toWake();
+      if(answerQuery(ts))return;
+      runCommand(h);say('Kimi sorduğunuzu anlayamadım.');return;
+    }
     var pr=findPerson(ts,skip),p=pr.one,kind=p?findKind(ts,p.type):null;
     if(!(p&&am&&kind))return; /* daha konuşuyor olabilir; sessizlik süresi bekleniyor */
     clearTimeout(silT);phase='confirm';
@@ -827,7 +869,20 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     try{wsr.start()}catch(e){wsr=null;return false}
     engine='w';return true;
   }
-  function begin(){muteUntil=0;phase='wake';heard='';micOn=true;micDraw();hideTap();$('vText').value='';vmsg(WAKE_MSG,'ok')}
+  /* ---------- Ekran kararmasın: Sekreter dinlerken ekran açık kalır ---------- */
+  var wl=null,wantMic=false;
+  async function keepAwake(on){
+    try{
+      if(on){if(!wl&&navigator.wakeLock&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',function(){wl=null})}}
+      else if(wl){var w=wl;wl=null;await w.release()}
+    }catch(e){wl=null}
+  }
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState!=='visible')return;
+    if(micOn)keepAwake(true);
+    else if(wantMic&&!manualOff&&!tapDead)startListening(true);
+  });
+  function begin(){muteUntil=0;phase='wake';heard='';micOn=true;wantMic=true;keepAwake(true);micDraw();hideTap();$('vText').value='';vmsg(WAKE_MSG,'ok')}
   /* dinlemeyi başlat: tarayıcı kuralı gereği bir dokunuşun içinden çağrılmalı */
   var autoTry=false;
   function startListening(auto){
@@ -853,7 +908,7 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
   function hideTap(forever){$('tapStart').hidden=true;if(forever)tapDead=true}
   $('micBtn').addEventListener('click',function(ev){
     ev.stopPropagation();
-    if(micOn){manualOff=true;stopListen();vmsg('Sekreter durduruldu. Tekrar başlatmak için 🎤\'ye basın.');return}
+    if(micOn){manualOff=true;wantMic=false;stopListen();vmsg('Sekreter durduruldu. Tekrar başlatmak için 🎤\'ye basın.');return}
     manualOff=false;startListening(false);
   });
   /* sayfa açılınca: ilk dokunuşta Sekreter dinlemeye başlar */
