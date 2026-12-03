@@ -89,6 +89,23 @@ td.r,th.r{text-align:right}
 .tapstart{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--accent);color:var(--accent-fg);border:0;border-radius:999px;padding:14px 22px;font:600 16px var(--font-body);box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;max-width:92vw}
 .tapstart[hidden]{display:none}
 .vhelp{font-size:12.5px;color:var(--muted);margin:0}
+.vhelp[hidden],.page[hidden]{display:none}
+.page{display:flex;flex-direction:column;gap:14px}
+body{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.clock{text-align:center;padding:26px 10px 10px}
+.clk{font-family:var(--font-head);font-size:56px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1.1}
+.clkd{color:var(--muted);font-size:17px;margin-top:4px}
+input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
+.rep{display:grid;grid-template-columns:1fr;gap:10px}
+.rep .stat{padding:16px 18px}.rep .stat b{font-size:28px}.rep .stat span{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.rep .al b{color:var(--fg)}.rep .bo b{color:var(--bad)}
+.toprow{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)}.toprow:first-of-type{border-top:0}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:25;display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav button{background:none;border:0;color:var(--muted);font:600 12px var(--font-body);padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.nav button span{font-size:22px;line-height:1}
+.nav button[aria-current="page"]{color:var(--accent)}
+.tapstart{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
+.toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
 </style>
 
 <div class="wrap">
@@ -97,6 +114,10 @@ td.r,th.r{text-align:right}
     <div class="sync" id="sync"><i></i><span>Bağlanıyor…</span></div>
   </div>
 
+  <section id="pgHome" class="page">
+    <div class="clock"><div class="clk" id="clkTime">--:--</div><div class="clkd" id="clkDate"></div></div>
+    <input type="search" id="hq" class="bigsearch" placeholder="🔍 Müşteri veya alacaklı ara" autocomplete="off">
+    <div class="list" id="hList" hidden></div>
   <div class="vc" id="voice">
     <div class="rowv">
       <button class="mic" id="micBtn" type="button" title="Sesli komut" aria-label="Sesli komut">🎤</button>
@@ -115,39 +136,54 @@ td.r,th.r{text-align:right}
         <button class="btn" id="vCancel" type="button">Vazgeç</button>
       </div>
     </div>
-    <p class="vhelp">Sekreter açılınca dinler ama <b>"Hey Sekreter"</b> demeden hiçbir şey yapmaz. Örn: <b>"Hey Sekreter, Kamber Usta'ya 5000 veresiye ekle"</b>. Size sesli sorar; <b>"onaylıyorum"</b> deyince kaydeder, <b>"vazgeç"</b> derseniz iptal eder. "Hey Sekreter, dükkandan ayrılıyorum" derseniz çıkış hatırlatmalarını okur. 🎤 düğmesi dinlemeyi kapatır/açar.</p>
+    <p class="vhelp" hidden>Sekreter açılınca dinler ama <b>"Hey Sekreter"</b> demeden hiçbir şey yapmaz. Örn: <b>"Hey Sekreter, Kamber Usta'ya 5000 veresiye ekle"</b>. Size sesli sorar; <b>"onaylıyorum"</b> deyince kaydeder, <b>"vazgeç"</b> derseniz iptal eder. "Hey Sekreter, dükkandan ayrılıyorum" derseniz çıkış hatırlatmalarını okur. 🎤 düğmesi dinlemeyi kapatır/açar.</p>
   </div>
 
-  <div id="listView" class="wrap" style="gap:16px">
-    <div class="summary" id="summary"></div>
+  </section>
+
+  <section id="pgMus" class="page" hidden>
+    <h2>Müşteriler</h2>
+    <input type="search" id="qMus" placeholder="🔍 Müşteri ara" autocomplete="off">
+    <form class="card addcard" id="formMus">
+      <b>Yeni müşteri ekle</b>
+      <div class="grid">
+        <label>İsim<input type="text" id="nMus" required autocomplete="off" placeholder="Örn: Kamber Usta"></label>
+        <label>Telefon (isteğe bağlı)<input type="tel" id="tMus" autocomplete="off"></label>
+      </div>
+      <div class="actions"><button class="btn primary" type="submit">Müşteri ekle</button></div>
+    </form>
+    <div class="list mus" id="listMus"></div>
+  </section>
+
+  <section id="pgRapor" class="page" hidden>
+    <h2>Rapor</h2>
+    <div class="rep" id="summary"></div>
+    <div class="card" id="repTop"></div>
+    <div class="card" style="gap:8px"><b>Yedek ve dışa aktarma</b>
     <div class="actions"><button class="btn sm" id="copyAll" type="button">Excel için tümünü kopyala</button><button class="btn sm" id="copyJson" type="button">Yedeği kopyala</button><span id="copyMsg" style="color:var(--muted);font-size:13px;align-self:center"></span></div>
     <div class="actions" id="bkRow"><button class="btn sm" id="bkDown" type="button">Yedek indir</button><button class="btn sm" id="bkUpBtn" type="button">Yedek yükle</button><input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden></div>
     <div id="bkPaste" hidden style="margin-top:8px"><textarea id="bkText" placeholder="Kopyaladığınız yedeği buraya yapıştırın" style="width:100%;min-height:90px;font:13px monospace;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
     <div class="actions"><button class="btn sm" id="bkLoad" type="button">Yapıştırılanı yükle</button><button class="btn sm" id="bkPick" type="button">Dosyadan seç</button></div></div>
     <textarea id="copyBox" hidden readonly style="width:100%;min-height:140px;font:13px monospace;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px"></textarea>
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" id="tabMus" data-tab="musteri" aria-selected="true">Müşteriler</button>
-      <button class="tab" role="tab" id="tabBorc" data-tab="borc" aria-selected="false">Borçlarım</button>
     </div>
-    <div class="bar">
-      <input type="search" id="q" placeholder="İsim ara">
-      <button class="btn primary" id="newPerson">+ Yeni kişi</button>
-    </div>
-    <form class="card" id="personForm" hidden>
+  </section>
+
+  <section id="pgBorc" class="page" hidden>
+    <h2>Borçlarım</h2>
+    <input type="search" id="qBorc" placeholder="🔍 Alacaklı ara" autocomplete="off">
+    <form class="card addcard" id="formBorc">
+      <b>Yeni alacaklı ekle</b>
       <div class="grid">
-        <label>İsim<input type="text" id="pName" required autocomplete="off"></label>
-        <label>Telefon (isteğe bağlı)<input type="tel" id="pPhone" autocomplete="off"></label>
+        <label>İsim<input type="text" id="nBorc" required autocomplete="off" placeholder="Borçlu olduğunuz kişi"></label>
+        <label>Telefon (isteğe bağlı)<input type="tel" id="tBorc" autocomplete="off"></label>
       </div>
-      <div class="actions">
-        <button class="btn primary" type="submit">Kaydet</button>
-        <button class="btn" type="button" id="pCancel">Vazgeç</button>
-      </div>
+      <div class="actions"><button class="btn primary" type="submit">Alacaklı ekle</button></div>
     </form>
-    <div class="list" id="list"></div>
-  </div>
+    <div class="list" id="listBorc"></div>
+  </section>
 
   <div id="detailView" class="wrap" style="gap:16px" hidden>
-    <div><button class="btn sm" id="back">← Listeye dön</button></div>
+    <div><button class="btn sm" id="back">← Geri</button></div>
     <div class="card">
       <div class="head">
         <div><h2 id="dName"></h2><p id="dSub"></p></div>
@@ -176,6 +212,12 @@ td.r,th.r{text-align:right}
     <div class="actions"><button class="btn danger sm" id="delPerson">Bu kaydı sil</button></div>
   </div>
 </div>
+<nav class="nav" id="nav">
+  <button data-pg="home" aria-current="page"><span>🏠</span>Ana sayfa</button>
+  <button data-pg="musteri"><span>👥</span>Müşteriler</button>
+  <button data-pg="rapor"><span>📊</span>Rapor</button>
+  <button data-pg="borc"><span>📕</span>Borçlarım</button>
+</nav>
 <button class="tapstart" id="tapStart" type="button" hidden>🎤 Sekreteri başlatmak için ekrana dokunun</button>
 <div class="toast" id="toast" hidden></div>
 
@@ -275,7 +317,7 @@ td.r,th.r{text-align:right}
 <script>
 (function(){
   var db=null, people=[], entries=[], loaded={p:false,e:false}, pending=false, fromCache=true, failed=false;
-  var view={tab:'musteri',sel:null,q:''};
+  var view={page:'home',sel:null,q:{home:'',musteri:'',borc:''}};
   var fmt=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'});
   var $=function(id){return document.getElementById(id)};
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -310,39 +352,66 @@ td.r,th.r{text-align:right}
     el.lastChild.textContent=t;
   }
 
+  var PAGES={home:'pgHome',musteri:'pgMus',rapor:'pgRapor',borc:'pgBorc'};
   function render(){
     renderSync();
-    var b=balances(), alacak=0, borc=0;
-    people.forEach(function(p){var v=b[p.id]||0;if(v>0){if(p.type==='musteri')alacak+=v;else borc+=v}});
-    $('summary').innerHTML=
-      '<div class="stat"><small>Alacağım</small><b>'+money(alacak)+'</b></div>'+
-      '<div class="stat"><small>Borcum</small><b>'+money(borc)+'</b></div>'+
-      '<div class="stat"><small>Net</small><b>'+money(alacak-borc)+'</b></div>';
+    var b=balances(), alacak=0, borc=0, nA=0, nB=0;
+    people.forEach(function(p){var v=b[p.id]||0;if(v>0){if(p.type==='musteri'){alacak+=v;nA++}else{borc+=v;nB++}}});
     var sel=view.sel&&people.find(function(p){return p.id===view.sel});
     if(view.sel&&!sel&&loaded.p){view.sel=null}
-    $('listView').hidden=!!view.sel; $('detailView').hidden=!view.sel;
-    if(view.sel&&sel){renderDetail(sel,b)}else{renderList(b)}
+    var det=!!(view.sel&&sel);
+    Object.keys(PAGES).forEach(function(k){$(PAGES[k]).hidden=det||view.page!==k});
+    $('detailView').hidden=!det;
+    document.querySelectorAll('#nav button').forEach(function(x){if(x.dataset.pg===view.page)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});
+    if(det){renderDetail(sel,b);return}
+    if(view.page==='home')renderHome(b);
+    else if(view.page==='musteri')renderList('musteri','listMus',b);
+    else if(view.page==='borc')renderList('borc','listBorc',b);
+    else renderReport(b,alacak,borc,nA,nB);
   }
-
-  function renderList(b){
-    $('tabMus').setAttribute('aria-selected',view.tab==='musteri');
-    $('tabBorc').setAttribute('aria-selected',view.tab==='borc');
-    var q=view.q.toLocaleLowerCase('tr-TR');
-    var rows=people.filter(function(p){return p.type===view.tab&&(!q||String(p.name).toLocaleLowerCase('tr-TR').indexOf(q)>-1)})
-      .sort(function(x,y){return (b[y.id]||0)-(b[x.id]||0)||String(x.name).localeCompare(String(y.name),'tr')});
-    var L=labels(view.tab);
-    if(!rows.length){
-      $('list').innerHTML='<div class="empty">'+(!loaded.p?'Yükleniyor…':people.some(function(p){return p.type===view.tab})
-        ?'Aramayla eşleşen kişi yok.':(view.tab==='musteri'?'Henüz müşteri yok. "Yeni kişi" ile ilk müşterini ekle.':'Henüz borç kaydı yok. "Yeni kişi" ile alacaklıyı ekle.'))+'</div>';
-      return;
-    }
-    $('list').className='list '+(view.tab==='musteri'?'mus':'');
-    $('list').innerHTML=rows.map(function(p){
+  function match(p,q){q=nrm(q).trim();if(!q)return true;var n=nrm(p.name);return q.split(/\s+/).every(function(w){return n.indexOf(w)>-1})}
+  function rowsHtml(rows,b,showType){
+    return rows.map(function(p){
       var v=b[p.id]||0, cls=v>0?'pos':v<0?'neg':'zero';
-      return '<button class="row" data-id="'+esc(p.id)+'"><span class="nm">'+esc(p.name)+
-        (p.phone?'<span class="sub">'+esc(p.phone)+'</span>':'')+'</span>'+
+      var sub=[showType?(p.type==='musteri'?'Müşteri':'Alacaklı'):'',p.phone||''].filter(Boolean).join(' · ');
+      return '<button class="row'+(p.type==='musteri'?' mus':'')+'" data-id="'+esc(p.id)+'"><span class="nm">'+esc(p.name)+
+        (sub?'<span class="sub">'+esc(sub)+'</span>':'')+'</span>'+
         '<span class="amt '+cls+'">'+(v===0?'—':money(Math.abs(v))+(v<0?' fazla':''))+'</span></button>';
     }).join('');
+  }
+  function sortB(b){return function(x,y){return (b[y.id]||0)-(b[x.id]||0)||String(x.name).localeCompare(String(y.name),'tr')}}
+  function renderHome(b){
+    var q=view.q.home.trim(),el=$('hList');
+    if(!q){el.hidden=true;el.innerHTML='';return}
+    var rows=people.filter(function(p){return match(p,q)}).sort(sortB(b));
+    el.hidden=false;el.className='list';
+    el.innerHTML=rows.length?rowsHtml(rows,b,true):'<div class="empty">"'+esc(q)+'" bulunamadı.</div>';
+  }
+  function renderList(type,id,b){
+    var q=view.q[type];
+    var rows=people.filter(function(p){return p.type===type&&match(p,q)}).sort(sortB(b));
+    var el=$(id);
+    if(!rows.length){
+      el.innerHTML='<div class="empty">'+(!loaded.p?'Yükleniyor…':people.some(function(p){return p.type===type})
+        ?'Aramayla eşleşen kişi yok.':(type==='musteri'?'Henüz müşteri yok. Yukarıdaki karttan ekleyin.':'Henüz alacaklı yok. Yukarıdaki karttan ekleyin.'))+'</div>';
+      return;
+    }
+    el.innerHTML=rowsHtml(rows,b,false);
+  }
+  function renderReport(b,alacak,borc,nA,nB){
+    var net=alacak-borc;
+    $('summary').innerHTML=
+      '<div class="stat al"><small>Toplam alacağım</small><b>'+money(alacak)+'</b><span>'+nA+' müşteride veresiye var</span></div>'+
+      '<div class="stat bo"><small>Toplam borcum</small><b>'+money(borc)+'</b><span>'+nB+' kişiye borçluyum</span></div>'+
+      '<div class="stat"><small>Net durum</small><b style="color:'+(net>=0?'var(--good)':'var(--bad)')+'">'+(net<0?'−':'')+money(Math.abs(net))+'</b><span>'+(net>=0?'Alacağım borcumdan fazla':'Borcum alacağımdan fazla')+'</span></div>';
+    var top=people.filter(function(p){return p.type==='musteri'&&(b[p.id]||0)>0}).sort(sortB(b)).slice(0,5);
+    $('repTop').innerHTML='<b>En çok alacağım olan 5 müşteri</b>'+(top.length?'<div>'+top.map(function(p){return '<div class="toprow"><span>'+esc(p.name)+'</span><span class="amt">'+money(b[p.id])+'</span></div>'}).join('')+'</div>':'<div class="empty" style="padding:8px">Veresiye yok.</div>');
+  }
+  function go(pg){editing=null;view.sel=null;view.page=pg;render();window.scrollTo(0,0)}
+  function tick(){
+    var d=new Date();
+    $('clkTime').textContent=d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    $('clkDate').textContent=d.toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   }
 
   function renderDetail(p,b){
@@ -396,20 +465,25 @@ td.r,th.r{text-align:right}
 
   function bind(){
     $('eDate').value=today();
-    document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){view.tab=t.dataset.tab;render()})});
-    $('q').addEventListener('input',function(){view.q=this.value;render()});
-    $('newPerson').addEventListener('click',function(){$('personForm').hidden=false;$('pName').focus()});
-    $('pCancel').addEventListener('click',function(){$('personForm').hidden=true;$('personForm').reset()});
-    $('personForm').addEventListener('submit',async function(ev){
-      ev.preventDefault();
-      var name=$('pName').value.trim();if(!name)return;
-      var data={name:name,phone:$('pPhone').value.trim(),type:view.tab,ts:Date.now()};
-      var ok=await guarded(function(){return db.collection('people').add(data)});
-      if(ok){$('personForm').reset();$('personForm').hidden=true}
+    tick();setInterval(tick,1000);
+    document.querySelectorAll('#nav button').forEach(function(x){x.addEventListener('click',function(){go(x.dataset.pg)})});
+    $('hq').addEventListener('input',function(){view.q.home=this.value;render()});
+    $('qMus').addEventListener('input',function(){view.q.musteri=this.value;render()});
+    $('qBorc').addEventListener('input',function(){view.q.borc=this.value;render()});
+    [['Mus','musteri'],['Borc','borc']].forEach(function(a){
+      $('form'+a[0]).addEventListener('submit',async function(ev){
+        ev.preventDefault();
+        var name=$('n'+a[0]).value.trim();if(!name)return;
+        var data={name:name,phone:$('t'+a[0]).value.trim(),type:a[1],ts:Date.now()};
+        var ok=await guarded(function(){return db.collection('people').add(data)});
+        if(ok){this.reset();toast(name+' eklendi.')}
+      }.bind($('form'+a[0])));
     });
-    $('list').addEventListener('click',function(ev){
-      var r=ev.target.closest('.row');if(!r)return;
-      editing=null;view.sel=r.dataset.id;render();window.scrollTo(0,0);
+    ['hList','listMus','listBorc'].forEach(function(id){
+      $(id).addEventListener('click',function(ev){
+        var r=ev.target.closest('.row');if(!r)return;
+        editing=null;view.sel=r.dataset.id;render();window.scrollTo(0,0);
+      });
     });
     $('back').addEventListener('click',function(){editing=null;view.sel=null;render()});
     $('addDebt').addEventListener('click',function(){addEntry('borc')});
