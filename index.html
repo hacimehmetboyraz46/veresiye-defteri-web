@@ -1007,7 +1007,8 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   function say(t){
     return new Promise(function(res){
       var ss=window.speechSynthesis,done=false;
-      function fin(){if(done)return;done=true;muteUntil=Date.now()+250;saidEnd=Date.now();res()}
+      var poll=null;
+      function fin(){if(done)return;done=true;clearInterval(poll);muteUntil=Date.now()+250;saidEnd=Date.now();setTimeout(ensureRec,300);res()}
       if(!ss||!window.SpeechSynthesisUtterance){muteUntil=Date.now()+300;return res()}
       try{
         saidToks=toks(t);saidEnd=Date.now()+600000;
@@ -1015,6 +1016,8 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
         var v=(ss.getVoices()||[]).find(function(v){return /^tr/i.test(v.lang)});if(v)u.voice=v;
         u.onend=fin;u.onerror=fin;muteUntil=Date.now()+60000;
         ss.cancel();ss.speak(u);setTimeout(fin,4000+t.length*90);
+        /* bazı telefonlar "konuşma bitti" haberini göndermez: kendimiz yoklarız */
+        var t0=Date.now();poll=setInterval(function(){if(Date.now()-t0>700&&!ss.speaking&&!ss.pending)fin()},200);
       }catch(e){fin()}
     });
   }
@@ -1061,8 +1064,19 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     say(hi);
     clearTimeout(silT);silT=setTimeout(giveUp,10000);
   }
+  /* Sekreter konuşurken sözünü kesme: iş bitmişken "Hey Sekreter"; onay sorusu sürerken "onaylıyorum"/"vazgeç"/"Hey Sekreter".
+     Sekreter'in kendi cümlelerinde bu kelimeler geçmediği için yankıyla karışmaz. */
+  function bargeIn(t,isFin){
+    if(Date.now()>=muteUntil)return false;
+    var w=afterWake(t),ts=toks(w!=null?w:t);
+    var ok=(phase==='wake'&&w!=null)||(isFin&&phase==='confirm'&&(w!=null||isYes(ts)||isNo(ts)));
+    if(!ok)return false;
+    try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}
+    muteUntil=0;saidToks=[];saidEnd=0;return true;
+  }
   function onPart(t){
     t=String(t||'').trim();
+    if(t)bargeIn(t,false);
     if(!t||Date.now()<muteUntil||isEcho(t))return;
     if(phase==='wake'){
       $('vText').value=t; /* ne duyulduğu ekranda görünsün */
@@ -1078,7 +1092,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     clearTimeout(deb);$('vText').value=(heard+' '+t).trim();
   }
   function onFin(t){
-    t=String(t||'').trim();if(!t||Date.now()<muteUntil||isEcho(t))return;
+    t=String(t||'').trim();if(t)bargeIn(t,true);if(!t||Date.now()<muteUntil||isEcho(t))return;
     if(phase==='wake'||phase==='waking'){
       var rest=afterWake(t);
       if(rest==null){if(phase==='wake'){$('vText').value=t;return}rest=t}
@@ -1094,8 +1108,11 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       clearTimeout(deb);deb=setTimeout(evalCmd,1300);
       clearTimeout(silT);silT=setTimeout(giveUp,8000);
     }else if(phase==='confirm'){
-      var ts=toks(t);
+      var cw=afterWake(t),ts=toks(cw!=null?cw:t);
       if(isYes(ts))doYes();else if(isNo(ts))doNo();
+      else if(cw!=null){ /* onay beklerken yeni "Hey Sekreter": bekleyen işlemi bırak, yeni komutu dinle */
+        toWake();closePending();vmsg('Önceki işlem iptal edildi.');onFin(t);
+      }
     }
   }
   /* ---------- Sesle sorma: "Kamber Usta'nın borcu ne kadar?", "Toplam alacağım ne kadar?" ---------- */
@@ -1212,10 +1229,24 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     var me=wsr;wsr.lang='tr-TR';wsr.interimResults=true;wsr.continuous=true;
     wsr.onresult=function(e){var part='';for(var i=e.resultIndex;i<e.results.length;i++){var r=e.results[i];if(r.isFinal)onFin(r[0].transcript);else part+=r[0].transcript}onPart(part)};
     wsr.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){var a=autoTry;stopListen();if(a){vmsg('Tarayıcı mikrofonu dokunmadan açtırmadı. Başlatmak için ekrana bir kez dokunun.','err');showTap()}else noMic()}};
-    wsr.onend=function(){if(wsr===me&&micOn){try{me.start()}catch(e){stopListen()}}};
+    wsr.onstart=function(){if(wsr===me){srLive=true;srFails=0}};
+    wsr.onend=function(){if(wsr!==me)return;srLive=false;if(micOn)setTimeout(function(){restartRec(me)},150)};
     try{wsr.start()}catch(e){wsr=null;return false}
-    engine='w';return true;
+    srLive=true;engine='w';return true;
   }
+  /* dinleme kendiliğinden durursa: önce aynı dinleyiciyi, olmazsa yenisini başlat; kolay kolay pes etme */
+  var srLive=false,srFails=0;
+  function restartRec(me){
+    if(!micOn||engine!=='w'||wsr!==me||srLive)return;
+    try{me.start();srLive=true;return}catch(e){}
+    srFails++;
+    try{me.onend=null;me.abort()}catch(e){}
+    wsr=null;
+    if(srFails>8){stopListen();vmsg('Mikrofon yeniden açılamadı. Başlatmak için ekrana dokunun.','err');showTap();return}
+    setTimeout(function(){if(micOn&&engine==='w'&&!wsr){if(!startWeb()){srFails++;engine='w';setTimeout(function(){restartRec(null)},800)}}},300*srFails);
+  }
+  function ensureRec(){if(micOn&&engine==='w'&&(!wsr||!srLive))restartRec(wsr)}
+  setInterval(ensureRec,3000);
   /* ---------- Ekran kararmasın: Sekreter dinlerken ekran açık kalır ---------- */
   var wl=null,wantMic=false;
   async function keepAwake(on){
