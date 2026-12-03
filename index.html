@@ -834,7 +834,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     return{many:c.slice(0,8)};
   }
   var MINUS_P={musteri:['tahsil','ode','dus','cikar','eksilt','yatir','geri'],borc:['ode','dus','cikar','eksilt','gonder','yatir','kapat']};
-  var MINUS_X={musteri:['aldim','verdi','geldi'],borc:['verdim']};
+  var MINUS_X={musteri:['aldim','verdi','geldi','getirdi','getirmis','yolladi'],borc:['verdim']};
   var PLUS_P={musteri:['veresiye','ekle','yaz','artir','ilave','borc'],borc:['borc','ekle','yaz','artir','ilave']};
   var PLUS_X={musteri:['verdim','aldi','gotur','gotudu','gotdu'],borc:['aldim','geldi']};
   function findKind(ts,type){
@@ -856,13 +856,14 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   }
   async function saveVoice(p,kind,amt,src){
     var ref=null;
-    var ok=await guarded(async function(){ref=await db.collection('entries').add({personId:p.id,kind:kind,amount:amt,date:today(),note:'Sesli: '+src.slice(0,140),ts:Date.now()})});
+    var ex=pendExtra||{};
+    var ok=await guarded(async function(){ref=await db.collection('entries').add({personId:p.id,kind:kind,amount:amt,date:ex.date||today(),note:ex.note||('Sesli: '+src.slice(0,140)),ts:Date.now()})});
     if(!ok)return;
     lastVoice=ref&&ref.id;closePending();$('vText').value='';
     var L=labels(p.type);
-    showUndo(p.name+': '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazıldı.');
+    showUndo(p.name+': '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+extraText(ex,false)+' yazıldı.');
   }
-  var pendSrc='',pendNew=null,pendUndo=null;
+  var pendSrc='',pendNew=null,pendUndo=null,pendExtra=null;
   /* Sesle geri alma: "son işlemi geri al", "son kaydı sil" */
   function isUndo(ts){
     var n=' '+ts.join(' ')+' ';
@@ -904,30 +905,36 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     for(var i=0;i<rw.length;i++){var n=nrm(rw[i]).replace(/[^a-z]/g,'');if(/^(musteri|alacakli|kisi)/.test(n)){j=i;if(/^alacakli/.test(n))type='borc';break}}
     if(j<0)return null;
     function clean(ws){return ws.map(function(w){return w.replace(/['’`].*$/,'').replace(/[.,!?;:]+$/,'')}).filter(function(w){var n=nrm(w).replace(/[^a-z0-9]/g,'');return n&&!NEW_STOP.test(n)})}
-    var name=clean(rw.slice(j+1));if(!name.length)name=clean(rw.slice(0,j));
+    function cut(ws){var o=[];for(var i=0;i<ws.length;i++){var n=nrm(ws[i]).replace(/['’`].*$/,'').replace(/[^a-z0-9]/g,'');
+      if(numTok(n)!=null||/^(lira|liralik|tl|veresiye|aldi|verdi|borc|tahsilat|yaz|dun|bugun)/.test(n)||ALET.test(n))break;
+      o.push(ws[i]);if(/[,.;]$/.test(ws[i]))break}return o}
+    var name=clean(cut(rw.slice(j+1)));if(!name.length)name=clean(rw.slice(0,j));
     if(!name.length)return null;
     return{name:name.join(' ').toLocaleUpperCase('tr-TR'),type:type};
   }
   function openNew(np){
     pendNew=np;pendUndo=null;pendSrc='';pendGrid(false);
-    $('vQ').textContent=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' eklensin mi?';
+    $('vQ').textContent=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+(np.follow?' eklensin ve '+money(np.follow.amt)+' '+(np.follow.kind==='borc'?labels(np.type).addW:labels(np.type).payW).toLocaleLowerCase('tr-TR')+extraText(np.follow,false)+' yazılsın mı?':' eklensin mi?');
     $('vPend').hidden=false;$('vPend').scrollIntoView({block:'nearest'});
   }
   function findSame(name){var n=nrm(name).replace(/[^a-z0-9]/g,'');return people.find(function(p){return nrm(p.name).replace(/[^a-z0-9]/g,'')===n})}
   async function saveNew(){
     var np=pendNew;if(!np)return false;
-    var ok=await guarded(function(){return db.collection('people').add({name:np.name,phone:'',type:np.type,ts:Date.now()})});
+    var ok=await guarded(async function(){var r=await db.collection('people').add({name:np.name,phone:'',type:np.type,ts:Date.now()});
+      var f=np.follow;if(f&&r&&r.id){var r2=await db.collection('entries').add({personId:r.id,kind:f.kind,amount:f.amt,date:f.date||today(),note:f.note||'',ts:Date.now()+1});lastVoice=r2&&r2.id}});
     if(!ok)return false;
-    closePending();$('vText').value='';vmsg(np.name+' '+(np.type==='musteri'?'müşterilere':'borçlarıma')+' eklendi.','ok');
+    closePending();$('vText').value='';vmsg(np.name+' '+(np.type==='musteri'?'müşterilere':'borçlarıma')+' eklendi'+(np.follow?' ve '+money(np.follow.amt)+' '+(np.follow.kind==='borc'?labels(np.type).addW:labels(np.type).payW).toLocaleLowerCase('tr-TR')+' yazıldı.':'.'),'ok');
     return true;
   }
   /* yazarak da yeni kişi ve soru */
   function typedSpecial(src,ts,am){
+    var ia=infoAnswer(ts);if(ia){vmsg(ia,'ok');say(ia);return true}
     if(!am&&isUndo(ts)){var a=lastAction();if(!a){vmsg('Geri alınacak işlem yok.','err');return true}openUndo(a);vmsg('Onaylıyorsanız Onayla\'ya basın.');return true}
-    if(!am&&isNewPerson(ts)){
+    if(isNewPerson(ts)&&(!am||ts.indexOf('yeni')>-1)){
       var np=parseNewPerson(src);
       if(!np){vmsg('Yeni kişinin adını anlayamadım.','err');return true}
       var same=findSame(np.name);if(same){vmsg(same.name+' zaten kayıtlı.','err');return true}
+      if(am){var dtn=findDate(ts);np.follow={amt:am.amt,kind:findKind(ts,np.type)||'borc',date:dtn?dtn.date:today(),note:noteFrom(src,ts,{},null)}}
       openNew(np);vmsg('Onaylıyorsanız Onayla\'ya basın.');return true;
     }
     if(!am&&isQuestion(ts)&&answerQuery(ts))return true;
@@ -938,10 +945,10 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     var p=pendPerson(),L=labels(p?p.type:'musteri'),k=$('vKind');
     k.options[1].textContent=L.add;k.options[2].textContent=L.pay;
     var amt=parseAmt($('vAmt').value),kind=k.value;
-    $('vQ').textContent=(p&&amt&&kind)?(p.name+' hesabına '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazılsın mı?'):'Eksik bilgileri seçin, sonra Onayla\'ya basın:';
+    $('vQ').textContent=(p&&amt&&kind)?(p.name+' hesabına '+(kind==='borc'?L.addW+' +':L.payW+' −')+money(amt)+' yazılsın mı?').replace(' yazılsın mı?',extraText(pendExtra,false)+' yazılsın mı?'):'Eksik bilgileri seçin, sonra Onayla\'ya basın:';
   }
-  function openPending(src,cands,amt,kind){
-    pendSrc=src;pendNew=null;pendUndo=null;pendGrid(true);
+  function openPending(src,cands,amt,kind,extra){
+    pendSrc=src;pendNew=null;pendUndo=null;pendExtra=extra||null;pendGrid(true);
     var list=cands.length?cands:people.slice().sort(function(a,b){return String(a.name).localeCompare(String(b.name),'tr')});
     $('vPerson').innerHTML=(cands.length===1?'':'<option value="">— kişi seçin —</option>')+list.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+(p.type==='borc'?' (borçlarım)':'')+'</option>'}).join('');
     $('vAmt').value=amt?String(amt).replace('.',','):'';
@@ -949,7 +956,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     $('vPend').hidden=false;setPendLabels();
     $('vPend').scrollIntoView({block:'nearest'});
   }
-  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendUndo=null;pendGrid(true)}
+  function closePending(){$('vPend').hidden=true;pendSrc='';pendNew=null;pendUndo=null;pendExtra=null;pendGrid(true)}
   function runCommand(src){
     src=String(src||'').trim();if(!src)return;
     var ts=toks(src);
@@ -960,13 +967,13 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     }
     if(!db){vmsg('Senkron kapalı, komut uygulanamadı.','err');return}
     if(!loaded.p){vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
-    var am=findAmount(ts),skip={};
-    if(am)am.used.forEach(function(i){skip[i]=1});
+    var dt=findDate(ts),am=findAmount(dt?maskTs(ts,dt.used):ts),skip={};
+    if(am)am.used.forEach(function(i){skip[i]=1});if(dt)dt.used.forEach(function(i){skip[i]=1});
     if(typedSpecial(src,ts,am))return;
     var pr=findPerson(ts,skip);
     var p=pr.one,kind=p?findKind(ts,p.type):null;
     vmsg('Duyulan: "'+src+'"'+(!p?(pr.many.length?' — birden fazla kişi uyuyor.':' — isim bulunamadı.'):!am?' — tutar anlaşılamadı.':!kind?' — eklensin mi düşülsün mü belli değil.':''),(p&&am&&kind)?'':'err');
-    openPending(src,p?[p]:pr.many,am&&am.amt,kind);
+    openPending(src,p?[p]:pr.many,am&&am.amt,kind,{date:dt?dt.date:today(),note:noteFrom(src,ts,skip,p)});
   }
   function pendSave(){
     if(pendUndo)return doUndo();
@@ -983,6 +990,94 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   $('vOk').addEventListener('click',pendSave);
   $('vCancel').addEventListener('click',function(){closePending();vmsg('Vazgeçildi.');$('vText').value=''});
 
+  /* ---------- Ücretsiz akıllı çözümleme (yapay zeka servisi yok, her şey telefonda) ----------
+     tarih ("dün", "3 gün önce", "geçen cuma"), not (alet/iş adları), eksik bilgiyi sorma, bilgi soruları */
+  var GUNLER=['pazar','pazartesi','sali','carsamba','persembe','cuma','cumartesi'];
+  function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+  function findDate(ts){
+    var used=[],back=null,gi=ts.indexOf('gecen');
+    for(var i=0;i<ts.length;i++){var w=ts[i];
+      if(w==='dun'){back=1;used.push(i)}
+      else if(w==='bugun'){back=0;used.push(i)}
+      else if(w==='evvelsi'||w==='evvelki'||(w==='onceki'&&/^gun/.test(ts[i+1]||''))){back=2;used.push(i);if(/^gun/.test(ts[i+1]||''))used.push(i+1)}
+      else if(w==='gun'&&ts[i+1]==='once'&&i>0){var n=numTok(ts[i-1]);if(typeof n==='number'&&n>0&&n<400){back=n;used.push(i-1,i,i+1)}}
+      else{var m=w.match(/^(pazartesi|sali|carsamba|persembe|cumartesi|cuma|pazar)(gunu|ya|ye|a|e|dan|den|da|de)?$/);
+        if(m){var k=(new Date().getDay()-GUNLER.indexOf(m[1])+7)%7;if(k===0&&gi>-1)k=7;back=k;used.push(i);if(gi>-1)used.push(gi)}}
+    }
+    if(back==null)return null;
+    var d=new Date();d.setDate(d.getDate()-back);return{date:ymd(d),back:back,used:used};
+  }
+  function maskTs(ts,used){var c=ts.slice();used.forEach(function(i){c[i]='-'});return c}
+  /* ses tanımanın orijinal yazımıyla kelimeler (toks ile aynı sırada) */
+  function rawToks(src){var out=[];String(src).split(/\s+/).forEach(function(w){var n=toks(w),c=w.replace(/['’`]/g,'').replace(/[.,!?;:]+$/,'').replace(/^[.,]+/,'');n.forEach(function(x){out.push(n.length===1&&c?c:x)})});return out}
+  var ALET=/^(degisim|matkap|matkab|taslama|spiral|kirici|delici|sarj|aku|komur|testere|dekupaj|planya|vidala|tamir|bakim|bicak|pil|kablo|motor|sargi|freze|zimpara|kompresor|jenerator|darbeli|mandren|disk|kesme|alet|makine|makina|kaynak makin)/;
+  function noteFrom(src,ts,skip,p){
+    var pn=p?toks(p.name):[],raw=rawToks(src),out=[];
+    ts.forEach(function(w,i){if(skip[i]||pn.indexOf(w)>-1||!ALET.test(w))return;var r=raw.length===ts.length?raw[i]:w;if(out.indexOf(r)<0)out.push(r)});
+    if(!out.length)return'';var t=out.join(' ');return t.charAt(0).toLocaleUpperCase('tr-TR')+t.slice(1);
+  }
+  function extraText(ex,spoken){
+    if(!ex)return'';var s='';
+    if(ex.date&&ex.date!==today())s+=', tarihi '+(days(ex.date)===1?'dün':spoken?gunAdi(ex.date).replace(/ tarihinde$/,''):dateTr(ex.date));
+    if(ex.note)s+=', notu '+ex.note;return s;
+  }
+  function gunAdi(s){var k=days(s);if(k===0)return'bugün';if(k===1)return'dün';var d=new Date(s+'T00:00:00');return d.toLocaleDateString('tr-TR',{day:'numeric',month:'long'})+' tarihinde'}
+  function qMi(name){var v=String(name).toLocaleLowerCase('tr-TR').match(/[aıoueiöü]/g),l=v?v[v.length-1]:'e';return /[aı]/.test(l)?'mı':/[ei]/.test(l)?'mi':/[ou]/.test(l)?'mu':'mü'}
+  /* bilgi soruları */
+  function infoAnswer(ts){
+    var n=' '+ts.join(' ')+' ',b=balances(),L=lastInfo();
+    if(!/ (ne|kac|kim|kimin|kimler|zaman|nedir|mi|mu|misin|soyle|soyler|goster)( |$)/.test(n))return null;
+    if(/ en (cok|fazla) /.test(n)&&/ (borc|alacag|veresiye)/.test(n)){
+      var mine=/ (borcum|borclu oldugum|borcluyum)/.test(n),N=3;
+      ts.forEach(function(w){var v=NUMW[w];if(v>=1&&v<=10)N=v;if(/^\d+$/.test(w)&&+w>=1&&+w<=10)N=+w});
+      var list=people.filter(function(p){return p.type===(mine?'borc':'musteri')&&(b[p.id]||0)>0}).sort(function(x,y){return b[y.id]-b[x.id]}).slice(0,N);
+      if(!list.length)return mine?'Kimseye borcunuz yok.':'Veresiyesi olan müşteri yok.';
+      return (mine?'En çok borçlu olduğunuz ':'En çok borcu olan ')+(list.length>1?list.length+' kişi: ':'kişi ')+list.map(function(p){return p.name+', '+spokenMoney(b[p.id])}).join('; ')+'.';
+    }
+    if(/ (odemeyen|odemeyenler|uzun suredir|uzun zamandir)/.test(n)){
+      var old=people.filter(function(p){if(p.type!=='musteri'||(b[p.id]||0)<=0)return false;var li=L[p.id];var k=days((li&&(li.pay||li.any))||'');return k!=null&&k>60}).sort(function(x,y){return b[y.id]-b[x.id]});
+      if(!old.length)return'60 günden uzun süredir ödeme yapmayan müşteri yok.';
+      return'Uzun süredir ödeme yapmayanlar: '+old.slice(0,5).map(function(p){return p.name+', '+spokenMoney(b[p.id])}).join('; ')+(old.length>5?' ve '+(old.length-5)+' kişi daha.':'.');
+    }
+    if(/ bu ay/.test(n)){
+      var m=today().slice(0,7),pm={},vy=0,th=0,bz=0,od=0;people.forEach(function(p){pm[p.id]=p});
+      entries.forEach(function(e){if(String(e.date).slice(0,7)!==m||!pm[e.personId])return;if(pm[e.personId].type==='musteri'){if(e.kind==='borc')vy+=e.amount;else th+=e.amount}else{if(e.kind==='borc')bz+=e.amount;else od+=e.amount}});
+      if(/ (tahsil|topladim|aldim|geldi)/.test(n))return'Bu ay '+spokenMoney(th)+' tahsilat yaptınız.';
+      if(/ (veresiye|yazdim)/.test(n))return'Bu ay '+spokenMoney(vy)+' veresiye yazdınız.';
+      if(/ odeme/.test(n))return'Bu ay alacaklılarınıza '+spokenMoney(od)+' ödeme yaptınız.';
+      return'Bu ay '+spokenMoney(vy)+' veresiye yazdınız, '+spokenMoney(th)+' tahsilat yaptınız.';
+    }
+    if(/ (en son|son) /.test(n)||/ ne zaman /.test(n)){
+      var skip={};ts.forEach(function(w,i){if(QW.test(w)||/^(en|son|zaman|odedi|odeme|odemesi|aldi|yapti|getirdi|tahsilat|hareket|hareketi|islem|islemi|geldi|verdi|yatirdi|yaptim|ettim)$/.test(w))skip[i]=1});
+      var pr=findPerson(ts,skip);
+      if(!pr.one&&pr.many&&pr.many.length)return'Birden fazla kişi var: '+pr.many.slice(0,3).map(function(p){return p.name}).join(', ')+'. Tam adıyla sorun.';
+      var p=pr.one;if(!p)return null;
+      var mus=p.type==='musteri',Lb=labels(p.type);
+      var es=entries.filter(function(e){return e.personId===p.id}).sort(function(x,y){return String(y.date).localeCompare(String(x.date))||(y.ts||0)-(x.ts||0)});
+      if(/ (odedi|odeme|tahsilat|getirdi|verdi|yatirdi)/.test(n)){
+        var e=es.find(function(x){return x.kind==='odeme'});
+        if(!e)return mus?p.name+' hiç ödeme yapmadı.':p.name+' adlı kişiye hiç ödeme yapmadınız.';
+        return mus?p.name+' en son '+gunAdi(e.date)+' '+spokenMoney(e.amount)+' ödedi.':p.name+' adlı kişiye en son '+gunAdi(e.date)+' '+spokenMoney(e.amount)+' ödeme yaptınız.';
+      }
+      var e2=es[0];if(!e2)return p.name+' için hiç hareket yok.';
+      return p.name+' için son hareket '+gunAdi(e2.date)+': '+spokenMoney(e2.amount)+' '+(e2.kind==='borc'?Lb.addW:Lb.payW).toLocaleLowerCase('tr-TR')+(e2.note&&!/^Sesli/.test(e2.note)?', '+e2.note:'')+'.';
+    }
+    return null;
+  }
+  /* eksik bilgiyi sesle sor; cevap önceki cümleye eklenip yeniden çözümlenir */
+  var asked='',lastFinAt=0;
+  function askMissing(p,pr,am,kind){
+    var q=null;
+    if(!p&&pr.many&&pr.many.length>1&&pr.many.length<=4)q='Hangisi? '+pr.many.map(function(x){return x.name+' '+qMi(x.name)}).join(', ')+'?';
+    else if(!p&&am)q='Kimin hesabına yazayım?';
+    else if(p&&!am)q=kind==='odeme'?(p.type==='musteri'?'Ne kadar tahsilat aldınız?':'Ne kadar ödeme yaptınız?'):'Ne kadar?';
+    else if(p&&am&&!kind)q=p.type==='musteri'?'Veresiye mi yazayım, tahsilat mı düşeyim?':'Borç mu ekleyeyim, ödeme mi düşeyim?';
+    if(!q||asked===q)return;
+    var wait=2200-(Date.now()-lastFinAt);if(wait>0){clearTimeout(deb);deb=setTimeout(evalCmd,wait);return}
+    asked=q;clearTimeout(silT);vmsg(q);
+    say(q).then(function(){if(phase==='cmd'){clearTimeout(silT);silT=setTimeout(giveUp,10000)}});
+  }
+
   /* --- Eller serbest akış: dinle → anla → sesli sor → "onaylıyorum" → kaydet, mikrofonu kapat --- */
   var dict=null,wsr=null,engine=null,micOn=false,phase='idle',heard='',deb=null,silT=null,confT=null,muteUntil=0;
   function micDraw(){var b=$('micBtn');b.setAttribute('aria-label',micOn?'Sekreteri durdur':'Sekreteri başlat');b.title=micOn?'Durdurmak için dokunun':'Sekreteri başlat'}
@@ -992,6 +1087,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   function isEcho(t){
     if(Date.now()-saidEnd>4000||!saidToks.length)return false;
     var ts=toks(t);if(!ts.length)return false;
+    if(asked&&phase==='cmd'&&Date.now()>=muteUntil&&ts.length<=2)return false; /* soruya kısa cevap ("veresiye") yankı sayılmaz */
     var hit=ts.filter(function(w){return saidToks.indexOf(w)>-1}).length;
     return hit/ts.length>=0.6;
   }
@@ -1041,7 +1137,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     engine=null;micOn=false;micDraw();showTap();keepAwake(false);
   }
   /* bir iş bitince mikrofon açık kalır, yeniden "Hey Sekreter" beklenir */
-  function toWake(){clearT();clearTimeout(wakeT);heard='';phase=micOn?'wake':'idle';if(micOn)$('vText').value=''}
+  function toWake(){asked='';clearT();clearTimeout(wakeT);heard='';phase=micOn?'wake':'idle';if(micOn)$('vText').value=''}
   function isYes(ts){return ts.some(function(w){return /^(onayliyorum|onayla|onaylarim|onayladim|evet|tamam|olur|kaydet)$/.test(w)})}
   function isNo(ts){return ts.some(function(w){return /^(vazgec|vazgectim|iptal|hayir|istemiyorum|dur)$/.test(w)})}
   /* "Hey Sekreter" farklı yazıya dökülebilir: sekreter, secretary, sekter, skreter, "hey şeker"... */
@@ -1058,6 +1154,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   var wakeT=null;
   var beepAt=0;
   function wakeUp(rest){
+    asked='';
     if(Date.now()-beepAt>3000)beep();beepAt=0;phase='cmd';heard='';closePending();clearTimeout(wakeT);
     rest=String(rest||'').trim();
     if(rest){$('vText').value=rest;vmsg('Dinliyorum…','ok');clearTimeout(silT);silT=setTimeout(giveUp,8000);return}
@@ -1103,9 +1200,11 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       wakeUp(rest);t=rest;
     }
     if(phase==='cmd'){
-      var w2=afterWake(t);if(w2!=null)t=w2.trim();if(!t)return;
+      var w2=afterWake(t);if(w2!=null){t=w2.trim();heard='';asked=''} /* yeni "Hey Sekreter": yeni komut */
+      if(!t)return;
+      if(asked&&isNo(toks(t))&&toks(t).length<=2){toWake();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');return}
       if(!heard&&isNo(toks(t))&&!findAmount(toks(t))&&!isUndo(toks(t))){toWake();vmsg('Vazgeçildi. '+WAKE_MSG);say('İptal edildi.');return}
-      heard=(heard+' '+t).trim();$('vText').value=heard;
+      heard=(heard+' '+t).trim();$('vText').value=heard;lastFinAt=Date.now();
       if(isLeave(heard)){toWake();doLeave();return}
       clearTimeout(deb);deb=setTimeout(evalCmd,1300);
       clearTimeout(silT);silT=setTimeout(giveUp,8000);
@@ -1157,7 +1256,8 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   function evalCmd(){
     if(phase!=='cmd')return;
     if(!db||!loaded.p){toWake();vmsg('Kayıtlar henüz yüklenmedi, birazdan tekrar deneyin.','err');return}
-    var ts=toks(heard),am=findAmount(ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});
+    var ts=toks(heard),dt=findDate(ts),am=findAmount(dt?maskTs(ts,dt.used):ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});if(dt)dt.used.forEach(function(i){skip[i]=1});
+    var ia=infoAnswer(ts);if(ia){toWake();vmsg(ia,'ok');say(ia);return}
     if(!am&&isUndo(ts)){
       var ua=lastAction();clearTimeout(silT);
       if(!ua){toWake();vmsg('Geri alınacak işlem yok.','err');say('Geri alınacak işlem yok.');return}
@@ -1170,13 +1270,14 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       });
       return;
     }
-    if(!am&&isNewPerson(ts)){
+    if(isNewPerson(ts)&&(!am||ts.indexOf('yeni')>-1)){
       var np=parseNewPerson(heard);clearTimeout(silT);
       if(!np){toWake();vmsg('Yeni kişinin adını anlayamadım.','err');say('Yeni kişinin adını anlayamadım.');return}
       var same=findSame(np.name);
       if(same){toWake();vmsg(same.name+' zaten kayıtlı.','err');say(same.name+' zaten kayıtlı.');return}
+      if(am)np.follow={amt:am.amt,kind:findKind(ts,np.type)||'borc',date:dt?dt.date:today(),note:noteFrom(heard,ts,skip,null)};
       phase='confirm';openNew(np);
-      var qn=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' ekliyorum. Onaylıyor musun?';
+      var qn=np.name+' adında yeni '+(np.type==='musteri'?'müşteri':'alacaklı')+' ekliyorum'+(np.follow?' ve '+spokenMoney(np.follow.amt)+' '+(np.follow.kind==='borc'?(np.type==='musteri'?'veresiye':'borç'):(np.type==='musteri'?'tahsilat':'ödeme'))+' yazıyorum'+extraText(np.follow,true):'')+'. Onaylıyor musun?';
       vmsg('Onaylıyorsanız "onaylıyorum" deyin.');
       say(qn).then(function(){
         if(phase!=='confirm')return;
@@ -1191,11 +1292,12 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       runCommand(h);say('Kimi sorduğunuzu anlayamadım.');return;
     }
     var pr=findPerson(ts,skip),p=pr.one,kind=p?findKind(ts,p.type):null;
-    if(!(p&&am&&kind))return; /* daha konuşuyor olabilir; sessizlik süresi bekleniyor */
+    if(!(p&&am&&kind)){askMissing(p,pr,am,kind);return} /* eksik bilgi: biraz bekle, hâlâ eksikse sor */
     clearTimeout(silT);phase='confirm';
-    openPending(heard,[p],am.amt,kind);
+    var ex={date:dt?dt.date:today(),note:noteFrom(heard,ts,skip,p)};
+    openPending(heard,[p],am.amt,kind,ex);
     var tl=String(am.amt).replace('.',',');
-    var q=p.name+' hesabına '+tl+' lira '+(kind==='borc'?(p.type==='musteri'?'veresiye ekliyorum':'borç ekliyorum'):(p.type==='musteri'?'tahsilat düşüyorum':'ödeme düşüyorum'))+'. Onaylıyor musun?';
+    var q=p.name+' hesabına '+tl+' lira '+(kind==='borc'?(p.type==='musteri'?'veresiye ekliyorum':'borç ekliyorum'):(p.type==='musteri'?'tahsilat düşüyorum':'ödeme düşüyorum'))+extraText(ex,true)+'. Onaylıyor musun?';
     vmsg('Duyulan: "'+heard+'". Onaylıyorsanız "onaylıyorum" deyin.');
     say(q).then(function(){
       if(phase!=='confirm')return;
@@ -1320,7 +1422,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
 
   /* ---------- Sekreter paneli ve şerit: sesli akışın durumunu her ekranda gösterir ---------- */
   var msgAt=0,pinned=false,lastPhase='',vOpen=false;
-  var EX=['Kemal Usta\'ya 5000 veresiye ekle','Hasan Elektrik\'ten 1500 tahsilat aldım','Kemal Usta\'nın borcu ne kadar?','Toplam durum nedir?','Yeni müşteri Zeki Usta','Son işlemi geri al','Dükkandan ayrılıyorum'];
+  var EX=['Kemal Usta dün matkap aldı, iki bin beş yüz veresiye yaz','Murat Kaya bin lira getirdi','Kemal Usta\'nın borcu ne kadar?','En çok borcu olan üç kişi kim?','Cemil Kaynak en son ne zaman ödedi?','Bu ay ne kadar tahsilat yaptım?','Yeni müşteri Zeki Usta, beş yüz liralık spiral aldı','Son işlemi geri al','Dükkandan ayrılıyorum'];
   $('vEx').innerHTML=EX.map(function(t){return '<button type="button" data-ex="'+esc(t)+'"><b>Hey Sekreter,</b> '+esc(t)+'</button>'}).join('');
   $('vEx').addEventListener('click',function(ev){var b=ev.target.closest('[data-ex]');if(!b)return;$('vText').value=b.dataset.ex;runCommand(b.dataset.ex)});
   function vOpenSet(on){if(on===vOpen)return;vOpen=on;$('vSheet').hidden=!on;$('vScrim').hidden=!on}
