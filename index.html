@@ -575,7 +575,9 @@ input.bigsearch{font-size:18px;padding:14px 16px;border-radius:12px}
     $('bkUpBtn').addEventListener('click',function(){$('bkPaste').hidden=!$('bkPaste').hidden});
     $('bkPick').addEventListener('click',function(){$('bkFile').click()});
     async function apply(txt){
-      var o;try{o=JSON.parse(txt)}catch(e){$('copyMsg').textContent='Yedek okunamadı: metin eksik ya da bozuk.';return}
+      txt=String(txt||'').trim();
+      if(/^(Müşteri|Borçlarım|Tür)\t/m.test(txt)&&txt.charAt(0)!=='{'){$('copyMsg').textContent='Bu Excel listesi, yedek değil. Sekreter sayfasında "Excel için tümünü kopyala" değil, "Yedeği kopyala" düğmesini kullanın.';return}
+      var o;try{o=JSON.parse(txt)}catch(e){$('copyMsg').textContent='Yedek okunamadı: metin eksik ya da bozuk. Kopyalarken metnin tamamının seçildiğinden emin olun.';return}
       if(!o||!Array.isArray(o.people)||!Array.isArray(o.entries)){$('copyMsg').textContent='Bu bir veresiye yedeği değil.';return}
       if(!db){$('copyMsg').textContent='Önce giriş yapın.';return}
       var c=window.__localDb.count();
