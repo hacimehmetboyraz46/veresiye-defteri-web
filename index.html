@@ -162,6 +162,9 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
 .strip .st{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .strip .st b{font-weight:700}
 .tapstart{display:none!important}
+.netbar{position:sticky;top:0;z-index:28;display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:12px 14px;border-radius:var(--r);background:var(--red);color:#fff;font-size:15px;line-height:1.35}
+.netbar b{font-weight:700}
+body.offline #addDebt,body.offline #addPay,body.offline [data-newp],body.offline #eSave,body.offline #eDel,body.offline #pSave,body.offline #pDel,body.offline #pDelYes,body.offline #vOk,body.offline #bkLoad,body.offline #bkPick{opacity:.4}
 /* alttan açılan kartlar */
 .scrim{position:fixed;inset:0;z-index:40;background:var(--scrim)}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;max-height:92svh;overflow-y:auto;background:var(--surface);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -211,6 +214,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     <button class="sync" id="sync" type="button"><i></i><span>Bağlanıyor…</span></button>
   </header>
   <div id="userBox"></div>
+  <div class="netbar" id="netBar" role="alert" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0120 0M5 12a10 10 0 0114 0M8.5 15.5a5 5 0 017 0M12 19h.01M3 3l18 18"/></svg><span><b>İnternet bağlantısı yok.</b> Kayıt ekleme durduruldu. İnternet gelince kendiliğinden açılacak.</span></div>
 
   <section id="pgHome" class="page">
     <div class="hero">
@@ -468,7 +472,8 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
 
   function renderSync(){
     var el=$('sync'),t;
-    if(window.__DEMO){el.className='sync work';t='Önizleme'}
+    if(netDown()){el.className='sync err';t=pending?'İnternet yok, kayıt bekliyor':'İnternet yok'}
+    else if(window.__DEMO){el.className='sync work';t='Önizleme'}
     else if(!db){el.className='sync err';t='Bağlı değil'}
     else if(failed){el.className='sync err';t='Sunucuya ulaşılamıyor'}
     else if(!(loaded.p&&loaded.e)||fromCache){el.className='sync work';t='Bağlanıyor…'}
@@ -610,7 +615,20 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     }).join(''):'<li style="cursor:default"><span class="empty" style="grid-column:1/-1">Henüz hareket yok. Yukarıdaki düğmelerle ekleyin.</span></li>';
   }
 
+  /* İnternet yokken kayıt yapılmaz: telefon çevrimdışı ya da Firebase sunucuya ulaşamıyor */
+  var gotServer=false,netWas=null;
+  function netDown(){return navigator.onLine===false||(gotServer&&fromCache&&!window.__DEMO)}
+  function netCheck(){
+    var d=netDown();if(d===netWas)return;var first=netWas===null;netWas=d;
+    document.body.classList.toggle('offline',d);$('netBar').hidden=!d;renderSync();
+    if(first)return;
+    var hands=typeof micOn!=='undefined'&&micOn&&phase==='wake';
+    if(d){toast('İnternet bağlantısı kesildi. Kayıt ekleme durduruldu.');if(hands)say('İnternet bağlantısı kesildi. İnternet gelene kadar kayıt yapamam.')}
+    else{toast('İnternet geri geldi. Kayıt ekleyebilirsiniz.');if(hands)say('İnternet bağlantısı geri geldi.')}
+  }
+  window.addEventListener('online',netCheck);window.addEventListener('offline',netCheck);setInterval(netCheck,2000);
   async function guarded(fn){
+    if(netDown()){toast('İnternet bağlantısı yok. Kayıt yapılmadı; internet gelince tekrar deneyin.');return false}
     if(!db){toast('Bağlantı yok, kayıt yapılamadı.');return false}
     pending=true;renderSync();
     try{await fn();return true}
@@ -1259,6 +1277,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     var ts=toks(heard),dt=findDate(ts),am=findAmount(dt?maskTs(ts,dt.used):ts),skip={};if(am)am.used.forEach(function(i){skip[i]=1});if(dt)dt.used.forEach(function(i){skip[i]=1});
     var ia=infoAnswer(ts);if(ia){toWake();vmsg(ia,'ok');say(ia);return}
     if(!am&&isUndo(ts)){
+      if(voiceOffline())return;
       var ua=lastAction();clearTimeout(silT);
       if(!ua){toWake();vmsg('Geri alınacak işlem yok.','err');say('Geri alınacak işlem yok.');return}
       phase='confirm';openUndo(ua);
@@ -1271,6 +1290,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
       return;
     }
     if(isNewPerson(ts)&&(!am||ts.indexOf('yeni')>-1)){
+      if(voiceOffline())return;
       var np=parseNewPerson(heard);clearTimeout(silT);
       if(!np){toWake();vmsg('Yeni kişinin adını anlayamadım.','err');say('Yeni kişinin adını anlayamadım.');return}
       var same=findSame(np.name);
@@ -1293,6 +1313,7 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     }
     var pr=findPerson(ts,skip),p=pr.one,kind=p?findKind(ts,p.type):null;
     if(!(p&&am&&kind)){askMissing(p,pr,am,kind);return} /* eksik bilgi: biraz bekle, hâlâ eksikse sor */
+    if(voiceOffline())return;
     clearTimeout(silT);phase='confirm';
     var ex={date:dt?dt.date:today(),note:noteFrom(heard,ts,skip,p)};
     openPending(heard,[p],am.amt,kind,ex);
@@ -1311,8 +1332,13 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
     if(!h){vmsg(WAKE_MSG);return}
     runCommand(h);say('Tam anlayamadım, lütfen ekrandan seçin.');
   }
+  function voiceOffline(){
+    if(!netDown())return false;
+    toWake();closePending();var t='İnternet bağlantısı yok. İnternet gelince kayıt yapabilirim.';vmsg(t,'err');say(t);return true;
+  }
   async function doYes(){
     if(phase!=='confirm')return;
+    if(voiceOffline())return;
     toWake();
     if(pendUndo){var dn=pendUndo.done,uok=await pendSave();if(uok)say(dn);return}
     if(pendNew){var nm=pendNew.name,ok=await pendSave();if(ok)say(nm+' eklendi.');return}
@@ -1447,10 +1473,10 @@ textarea.box{width:100%;min-height:90px;font:13px monospace;background:var(--sof
   }
   setInterval(syncVoice,150);
 
-  function snapMeta(s){pending=s.metadata.hasPendingWrites;fromCache=s.metadata.fromCache}
+  function snapMeta(s){pending=s.metadata.hasPendingWrites;fromCache=s.metadata.fromCache;if(!fromCache)gotServer=true;netCheck()}
   function toList(s){return s.docs.map(function(d){var o=Object.assign({},d.data());o.id=d.id;return o})}
 
-  bind();render();
+  bind();render();netCheck();
   if(window.__DEMO){var dm=document.createElement('div');dm.className='demo';dm.textContent='Önizleme: deneme verisi kullanılıyor. Yaptığınız değişiklikler kaydedilmez, sayfa yenilenince sıfırlanır.';$('userBox').appendChild(dm)}
   var timer=null;
   function onErr(){clearTimeout(timer);failed=true;render()}
